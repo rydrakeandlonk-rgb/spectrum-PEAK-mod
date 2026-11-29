@@ -1,20 +1,25 @@
+using System;
+using System.Collections.Generic;
+
 namespace Spectrum.PEAK.Session;
 
 /// <summary>
-/// Game-neutral snapshot shape for the future PEAK session adapter.
-/// These are Spectrum-owned models, not claims about PEAK's internal types.
+/// Game-neutral snapshot shape accepted by the Spectrum PEAK session endpoint.
+/// Values are copied into the buffer so networking never reads Unity objects.
 /// </summary>
 internal sealed class PeakSessionSnapshot
 {
-    public bool IsInLobby { get; set; }
-    public bool IsLocalHost { get; set; }
-    public string? SessionId { get; set; }
+    public string? LobbyId { get; set; }
+    public bool RunActive { get; set; }
+    public bool IsHost { get; set; }
+    public int LocalActorId { get; set; }
+    public string? GameVersion { get; set; }
+    public string? ModVersion { get; set; }
     public IReadOnlyList<PeakPlayerSnapshot> Players { get; set; } = Array.Empty<PeakPlayerSnapshot>();
 }
 
 internal sealed class PeakPlayerSnapshot
 {
-    public string? NetworkIdentity { get; set; }
-    public string? DisplayName { get; set; }
-    public bool IsLocalPlayer { get; set; }
+    public int ActorId { get; set; }
+    public string? Name { get; set; }
 }
