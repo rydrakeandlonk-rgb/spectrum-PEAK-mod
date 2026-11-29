@@ -1,0 +1,77 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>Assembly-CSharp</AssemblyName>
+    <GenerateAssemblyInfo>False</GenerateAssemblyInfo>
+    <TargetFramework>netstandard2.1</TargetFramework>
+  </PropertyGroup>
+  <PropertyGroup>
+    <LangVersion>14.0</LangVersion>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+    <CheckForOverflowUnderflow>False</CheckForOverflowUnderflow>
+  </PropertyGroup>
+  <PropertyGroup />
+  <ItemGroup />
+  <ItemGroup>
+    <Reference Include="Zorro.Core.Runtime" />
+    <Reference Include="UnityEngine.CoreModule" />
+    <Reference Include="PhotonUnityNetworking" />
+    <Reference Include="UnityEngine.PhysicsModule" />
+    <Reference Include="UnityEngine.ParticleSystemModule" />
+    <Reference Include="UnityEngine.AudioModule" />
+    <Reference Include="PhotonRealtime" />
+    <Reference Include="UnityEngine.AnimationModule" />
+    <Reference Include="Unity.Animation.Rigging" />
+    <Reference Include="Platforms" />
+    <Reference Include="Unity.InputSystem" />
+    <Reference Include="PhotonVoice" />
+    <Reference Include="UnityUIExtensions" />
+    <Reference Include="Unity.RenderPipelines.Universal.Runtime" />
+    <Reference Include="Sirenix.Serialization" />
+    <Reference Include="UnityEngine.UI" />
+    <Reference Include="Photon3Unity3D" />
+    <Reference Include="com.rlabrecque.steamworks.net" />
+    <Reference Include="Unity.TextMeshPro" />
+    <Reference Include="UnityEngine.AIModule" />
+    <Reference Include="DOTween" />
+    <Reference Include="UnityEngine.UnityWebRequestModule" />
+    <Reference Include="Zorro.PhotonUtility" />
+    <Reference Include="Zorro.UI.Runtime" />
+    <Reference Include="UnityEngine.UIModule" />
+    <Reference Include="Zorro.Settings.Runtime" />
+    <Reference Include="Unity.RenderPipelines.Core.Runtime" />
+    <Reference Include="Unity.Burst" />
+    <Reference Include="Unity.Collections" />
+    <Reference Include="Unity.Mathematics" />
+    <Reference Include="UnityEngine.TerrainModule" />
+    <Reference Include="Zorro.ControllerSupport" />
+    <Reference Include="UnityEngine.UIElementsModule" />
+    <Reference Include="UnityEngine.AssetBundleModule" />
+    <Reference Include="EpicCommon" />
+    <Reference Include="HBAO.Universal.Runtime" />
+    <Reference Include="Unity.Localization" />
+    <Reference Include="Assembly-CSharp-firstpass" />
+    <Reference Include="SteamCommon" />
+    <Reference Include="PhotonVoice.PUN" />
+    <Reference Include="Unity.Splines" />
+    <Reference Include="LightVolume.Runtime" />
+    <Reference Include="Unity.AI.Navigation" />
+    <Reference Include="UnityEngine.TextRenderingModule" />
+    <Reference Include="PhotonVoice.API" />
+    <Reference Include="pworld" />
+    <Reference Include="Photon" />
+    <Reference Include="UnityEngine.MultiplayerModule" />
+    <Reference Include="Managers" />
+    <Reference Include="UnityEngine.InputLegacyModule" />
+    <Reference Include="Sirenix.Utilities" />
+    <Reference Include="websocket-sharp" />
+    <Reference Include="User" />
+    <Reference Include="Newtonsoft.Json" />
+    <Reference Include="Utilities" />
+    <Reference Include="UnityEngine.IMGUIModule" />
+    <Reference Include="UnityEngine.TextCoreFontEngineModule" />
+    <Reference Include="UnityEngine.JSONSerializeModule" />
+    <Reference Include="SteamManagerAssembly" />
+    <Reference Include="UnityEngine.ScreenCaptureModule" />
+    <Reference Include="UnityEngine.UnityWebRequestAudioModule" />
+  </ItemGroup>
+</Project>
