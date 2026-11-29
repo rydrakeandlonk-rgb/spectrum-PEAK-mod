@@ -1,58 +1,59 @@
 # Implementation Status
 
-Last updated: 2026-11-27
+Last updated: 2026-11-30
 
 ## Current state
 
-The project now has a minimal BepInEx plugin plus an initial Spectrum connection client. The client reuses the existing PEAK device-code pairing and authenticated WebSocket routes in the shared Spectrum Game Mods Worker.
+The plugin has a successful buildable BepInEx entry point, Spectrum device pairing, authenticated WebSocket transport, and a game-neutral session snapshot reporting boundary.
 
-### Implemented in repository
+### Implemented
 
-- BepInEx plugin entry point with stable plugin GUID and version 0.2.0.
-- Local configuration for enabling the connection, storing the paired host credential, and diagnostic verbosity.
-- Device-code pairing through the existing Spectrum Game Mods endpoint.
-- Control Center approval using the signed-in Spectrum Twitch identity; no Twitch OAuth or client secret is implemented in the mod.
-- Private host token persisted in the local BepInEx configuration after pairing.
-- Authenticated WebSocket connection to the PEAK-specific host session.
-- session.ready handshake and periodic ping/pong heartbeat.
-- No extra JSON runtime package; uses the target framework's data-contract JSON serializer.
-- Existing shared Game Mods worker routes and isolated PeakHostSession Durable Object are reused.
-- PEAK managed assemblies are uploaded under Uploads/PEAK_Data/Managed for API reconnaissance.
+- BepInEx plugin entry point, plugin GUID, and version 0.3.0.
+- Configuration to enable the integration and store the private broadcaster-scoped host credential.
+- Device-code pairing through the existing Spectrum Game Mods Worker.
+- Control Center approval using the signed-in active Spectrum member identity.
+- Authenticated WebSocket connection to the PEAK-specific `PeakHostSession` Durable Object.
+- `session.ready` handshake and acknowledged heartbeat.
+- Game-neutral snapshot models matching the worker contract: lobby ID, run state, host state, local actor ID, game/mod versions, and player actor IDs/names.
+- Thread-safe snapshot buffer so the networking task never calls Unity, Photon, or PEAK APIs.
+- Snapshot serializer and change detection; changed snapshots are sent as `session.state` and acknowledged by Game Mods.
+- WebSocket frame assembly and a 16 KB inbound message bound.
+- Existing Control Center PEAK monitoring section and authenticated session status endpoint.
+- Uploaded PEAK Managed assemblies, including Photon PUN/Realtime and Zorro Photon utility libraries.
 
 ### Verification state
 
-- [x] Connection client source committed.
-- [x] Existing PEAK pairing and WebSocket route contract inspected.
-- [x] Successful PEAK plugin CI build and DLL artifact upload verified (run 45998067239).
-- [ ] Plugin loaded in PEAK.
-- [ ] Pairing completed in game.
-- [ ] Authenticated WebSocket handshake observed in production.
-- [ ] Clean shutdown/reconnect verified in PEAK.
-
-The CI build and artifact upload now pass. The DLL is available from the latest successful GitHub Actions run; in-game pairing and loading still need to be tested before broader use. The connection feature is disabled by default; set Connection.EnableIntegration = true in the generated BepInEx config to start device pairing.
+- [x] Initial plugin build succeeded.
+- [x] Connection and pairing protocol inspected against the current Game Mods Worker.
+- [x] Session-state schema checked against `PeakHostSession.normalizePeakSessionState`.
+- [ ] CI build for version 0.3.0 and artifact upload.
+- [ ] Pairing and connection tested inside PEAK.
+- [ ] Live session snapshot reported from PEAK.
+- [ ] Lobby/player adapter implemented against verified game APIs.
+- [ ] Control Center live roster verified in a multiplayer lobby.
 
 ### Not implemented
 
-- PEAK lobby/player adapter.
-- PEAK host/authority detection.
-- Player-to-Twitch identity mapping beyond the paired broadcaster identity.
-- Any PEAK gameplay hooks or world mutations.
-- Any item catalogue or item creation.
-- Multiplayer RPC/network transport for gameplay actions.
-- Event Hub redemption delivery.
-- Charity event delivery.
-- Control Center PEAK session diagnostics page verification.
+- PEAK-specific lobby lifecycle hooks.
+- Reading PEAK's current lobby, local actor, host state, or player roster.
+- Mapping Steam/PEAK player identities to Twitch accounts.
+- Any gameplay action or world mutation.
+- Event Hub Channel Point delivery.
+- Separate Charity Worker event delivery.
 
-These remain gated on API reconnaissance and end-to-end connection tests.
+## Next implementation gate
 
-## Build compatibility notes
+Inspect the PEAK game assembly's lobby and player lifecycle types. Implement a read-only adapter that publishes snapshots to `Plugin.SessionState` from Unity's main thread. The WebSocket client will transport those snapshots without touching game APIs.
 
-The project targets netstandard2.1 and uses the .NET 10 SDK. The local PEAK managed assemblies are available in the repository; the build can be configured to reference them through Config.Build.user.props. The plugin currently uses only the shared gateway contract and does not compile against unverified PEAK gameplay types.
+The uploaded original `Assembly-CSharp.dll` is present in the repository, but the GitHub text-file interface cannot return its binary contents. Only request individual decompiled source files once the required game types have been identified.
 
-## Next gates
+## Build
 
-1. Run and inspect the GitHub Actions build.
-2. Verify the installed BepInEx pack and active Vortex plugin dependencies.
-3. Test device pairing and WebSocket connection in PEAK.
-4. Inspect Photon/Zorro/Assembly-CSharp types to identify lobby and player lifecycle APIs.
-5. Add a verified read-only lobby/player adapter.
+Requires .NET SDK 10 and targets `netstandard2.1`.
+
+```powershell
+dotnet restore Spectrum.PEAK.slnx
+dotnet build Spectrum.PEAK.slnx -c Release
+```
+
+Do not install an artifact until its corresponding GitHub Actions build succeeds.
