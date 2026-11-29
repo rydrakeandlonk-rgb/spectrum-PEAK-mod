@@ -10,6 +10,13 @@ internal static class PeakSessionReporter
 {
     public static string Serialize(PeakSessionSnapshot snapshot)
     {
+        var players = new PeakPlayerMessage[snapshot.Players.Count];
+        for (var i = 0; i < snapshot.Players.Count; i++)
+        {
+            var player = snapshot.Players[i];
+            players[i] = new PeakPlayerMessage { ActorId = player.ActorId, Name = player.Name ?? "" };
+        }
+
         var message = new SessionStateMessage
         {
             Type = "session.state",
@@ -19,7 +26,7 @@ internal static class PeakSessionReporter
             LocalActorId = snapshot.LocalActorId,
             GameVersion = snapshot.GameVersion ?? "",
             ModVersion = snapshot.ModVersion ?? "",
-            Players = snapshot.Players
+            Players = players
         };
 
         using var stream = new MemoryStream();
@@ -37,6 +44,13 @@ internal static class PeakSessionReporter
         [DataMember(Name = "local_actor_id", Order = 5)] public int LocalActorId { get; set; }
         [DataMember(Name = "game_version", Order = 6)] public string GameVersion { get; set; } = "";
         [DataMember(Name = "mod_version", Order = 7)] public string ModVersion { get; set; } = "";
-        [DataMember(Name = "players", Order = 8)] public System.Collections.Generic.IReadOnlyList<PeakPlayerSnapshot> Players { get; set; } = new PeakPlayerSnapshot[0];
+        [DataMember(Name = "players", Order = 8)] public PeakPlayerMessage[] Players { get; set; } = new PeakPlayerMessage[0];
+    }
+
+    [DataContract]
+    private sealed class PeakPlayerMessage
+    {
+        [DataMember(Name = "actor_id", Order = 1)] public int ActorId { get; set; }
+        [DataMember(Name = "name", Order = 2)] public string Name { get; set; } = "";
     }
 }
