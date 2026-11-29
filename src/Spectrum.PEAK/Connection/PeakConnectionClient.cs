@@ -8,12 +8,14 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using BepInEx.Configuration;
+using Spectrum.PEAK.Session;
 
 namespace Spectrum.PEAK.Connection;
 
 /// <summary>
-/// Handles Spectrum device-code pairing and the authenticated host connection.
-/// It deliberately does not inspect or modify PEAK gameplay state.
+/// Handles device pairing and the authenticated host connection.
+/// The background task only reads immutable snapshots from the thread-safe
+/// buffer; it never calls Unity, Photon, or PEAK APIs.
 /// </summary>
 internal sealed class PeakConnectionClient : IDisposable
 {
@@ -23,14 +25,20 @@ internal sealed class PeakConnectionClient : IDisposable
     private readonly ConfigEntry<bool> _enabled;
     private readonly ConfigEntry<string> _hostToken;
     private readonly ConfigEntry<string> _broadcasterId;
+    private readonly PeakSessionStateBuffer _sessionState;
     private readonly CancellationTokenSource _shutdown = new CancellationTokenSource();
     private Task? _runner;
 
-    public PeakConnectionClient(ConfigEntry<bool> enabled, ConfigEntry<string> hostToken, ConfigEntry<string> broadcasterId)
+    public PeakConnectionClient(
+        ConfigEntry<bool> enabled,
+        ConfigEntry<string> hostToken,
+        ConfigEntry<string> broadcasterId,
+        PeakSessionStateBuffer sessionState)
     {
         _enabled = enabled;
         _hostToken = hostToken;
         _broadcasterId = broadcasterId;
+        _sessionState = sessionState;
     }
 
     public void Start()
@@ -102,8 +110,11 @@ internal sealed class PeakConnectionClient : IDisposable
             if (poll.Status != "authorized")
                 throw new InvalidOperationException("Unexpected Spectrum pairing status: " + poll.Status);
 
-            _hostToken.Value = poll.HostToken ?? "";
-            _broadcasterId.Value = poll.BroadcasterUserId ?? "";
+            if (string.IsNullOrWhiteSpace(poll.HostToken) || string.IsNullOrWhiteSpace(poll.BroadcasterUserId))
+                throw new InvalidOperationException("Spectrum pairing returned incomplete credentials.");
+
+            _hostToken.Value = poll.HostToken;
+            _broadcasterId.Value = poll.BroadcasterUserId;
             Plugin.Settings.Save();
             Plugin.Log.LogInfo("Spectrum pairing approved for Twitch account " + (poll.BroadcasterLogin ?? "connected account") + ".");
             return;
@@ -127,38 +138,66 @@ internal sealed class PeakConnectionClient : IDisposable
         using var socket = new ClientWebSocket();
         socket.Options.SetRequestHeader("Authorization", "Bearer " + _hostToken.Value);
         await socket.ConnectAsync(builder.Uri, cancellationToken);
-        Plugin.Log.LogInfo("Connected to Spectrum Game Mods. Waiting for PEAK session reporting.");
 
-        var readyBuffer = new byte[2048];
-        using (var readyTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
-        {
-            readyTimeout.CancelAfter(TimeSpan.FromSeconds(10));
-            var ready = await socket.ReceiveAsync(new ArraySegment<byte>(readyBuffer), readyTimeout.Token);
-            var readyText = Encoding.UTF8.GetString(readyBuffer, 0, ready.Count);
-            if (!readyText.Contains("session.ready"))
-                throw new InvalidOperationException("Spectrum did not confirm the PEAK session handshake.");
-        }
+        var ready = await ReceiveTextAsync(socket, TimeSpan.FromSeconds(10), cancellationToken);
+        if (!ready.Contains("\"session.ready\""))
+            throw new InvalidOperationException("Spectrum did not confirm the PEAK session handshake.");
+
+        Plugin.Log.LogInfo("Connected to Spectrum Game Mods. Waiting for PEAK session reporting.");
+        string? lastReportedSnapshot = null;
 
         while (socket.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
         {
-            var ping = Encoding.UTF8.GetBytes("{\"type\":\"session.ping\"}");
-            await socket.SendAsync(new ArraySegment<byte>(ping), WebSocketMessageType.Text, true, cancellationToken);
+            if (_sessionState.TryGetLatest(out var snapshot) && snapshot != null)
+            {
+                var payload = PeakSessionReporter.Serialize(snapshot);
+                if (!String.Equals(payload, lastReportedSnapshot, StringComparison.Ordinal))
+                {
+                    await SendTextAsync(socket, payload, cancellationToken);
+                    var ack = await ReceiveTextAsync(socket, TimeSpan.FromSeconds(10), cancellationToken);
+                    if (!ack.Contains("\"session.state.ack\""))
+                        throw new InvalidOperationException("Spectrum did not acknowledge the PEAK session snapshot.");
+                    lastReportedSnapshot = payload;
+                }
+            }
 
-            using var receiveTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            receiveTimeout.CancelAfter(TimeSpan.FromSeconds(25));
-            try
-            {
-                var buffer = new byte[1024];
-                var result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), receiveTimeout.Token);
-                if (result.MessageType == WebSocketMessageType.Close) break;
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                throw new TimeoutException("Spectrum session heartbeat timed out.");
-            }
+            await SendTextAsync(socket, "{\"type\":\"session.ping\"}", cancellationToken);
+            var pong = await ReceiveTextAsync(socket, TimeSpan.FromSeconds(25), cancellationToken);
+            if (!pong.Contains("\"session.pong\""))
+                throw new InvalidOperationException("Spectrum session heartbeat was not acknowledged.");
 
             await Task.Delay(TimeSpan.FromSeconds(15), cancellationToken);
         }
+    }
+
+    private static async Task SendTextAsync(ClientWebSocket socket, string text, CancellationToken cancellationToken)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        await socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cancellationToken);
+    }
+
+    private static async Task<string> ReceiveTextAsync(ClientWebSocket socket, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutSource.CancelAfter(timeout);
+        using var stream = new MemoryStream();
+        var buffer = new byte[2048];
+
+        while (true)
+        {
+            var result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), timeoutSource.Token);
+            if (result.MessageType == WebSocketMessageType.Close)
+                throw new WebSocketException("Spectrum closed the PEAK session connection.");
+            if (result.MessageType != WebSocketMessageType.Text)
+                throw new WebSocketException("Spectrum returned an unsupported WebSocket message type.");
+
+            stream.Write(buffer, 0, result.Count);
+            if (stream.Length > 16 * 1024)
+                throw new WebSocketException("Spectrum session message exceeded the allowed size.");
+            if (result.EndOfMessage) break;
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     private static T Deserialize<T>(string json)
