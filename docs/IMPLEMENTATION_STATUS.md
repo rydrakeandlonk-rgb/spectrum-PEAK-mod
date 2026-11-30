@@ -8,10 +8,11 @@ The plugin has a successful buildable BepInEx entry point, Spectrum device pairi
 
 ### Implemented
 
-- BepInEx plugin entry point, plugin GUID, and version 0.4.0.
+- BepInEx plugin entry point, plugin GUID, and version 0.5.0.
 - Read-only PEAK session observer sampling `Peak.Network.NetCode.Session`, `NetCode.Matchmaking`, Photon player list, and `RunManager` on Unity's main thread.
 - Change-only snapshots with player actor IDs/nicknames, lobby ID, local actor ID, host/run state, and game/mod versions.
-- Configuration to enable the integration and store the private broadcaster-scoped host credential.
+- Integration enabled by default, with a one-time migration for existing configurations; users can still disable it afterward.
+- Configuration stores the private broadcaster-scoped host credential.
 - Device-code pairing through the existing Spectrum Game Mods Worker.
 - Control Center approval using the signed-in active Spectrum member identity.
 - Authenticated WebSocket connection to the PEAK-specific `PeakHostSession` Durable Object.
@@ -28,7 +29,7 @@ The plugin has a successful buildable BepInEx entry point, Spectrum device pairi
 - [x] Initial plugin build succeeded.
 - [x] Connection and pairing protocol inspected against the current Game Mods Worker.
 - [x] Session-state schema checked against `PeakHostSession.normalizePeakSessionState`.
-- [ ] CI build for version 0.4.0 and artifact upload.
+- [ ] CI build for version 0.5.0 and packaged artifact upload.
 - [ ] Pairing and connection tested inside PEAK.
 - [ ] Live session snapshot reported from PEAK.
 - [x] Lobby/player adapter implemented against verified game APIs.
@@ -42,6 +43,11 @@ The plugin has a successful buildable BepInEx entry point, Spectrum device pairi
 - Any gameplay action or world mutation.
 - Event Hub Channel Point delivery.
 - Separate Charity Worker event delivery.
+
+## Packaging and configuration changes in 0.5.0
+
+- GitHub Actions packages the DLL inside SpectrumPEAKMod/ so the downloaded artifact has the intended install folder.
+- New installs enable the connection by default; existing installs are migrated once without requiring manual configuration edits.
 
 ## Next implementation gate
 
