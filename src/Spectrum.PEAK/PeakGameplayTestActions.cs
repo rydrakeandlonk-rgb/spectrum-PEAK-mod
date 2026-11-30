@@ -31,6 +31,7 @@ internal sealed class PeakGameplayTestActions
         public string Tags = "not found";
         public string Components = "none";
         public string Behaviour = "not inspected";
+        public string Physics = "not inspected";
         public string Error = "";
         public bool IsValid;
         public bool HasPrefab;
@@ -128,6 +129,7 @@ internal sealed class PeakGameplayTestActions
                 report.AppendLine("  Tags/category fields: " + item.Tags);
                 report.AppendLine("  Components: " + item.Components);
                 report.AppendLine("  Spawn-related behaviour signatures: " + item.Behaviour);
+                report.AppendLine("  Prefab physics setup: " + item.Physics);
                 report.AppendLine("  Runtime spawn result: NOT TESTED (manual test required)");
                 if (!String.IsNullOrEmpty(item.Error)) report.AppendLine("  Inspection error: " + item.Error);
                 if (item.IsBlocked) report.AppendLine("  Exclusion: persistent manual block");
@@ -186,6 +188,7 @@ internal sealed class PeakGameplayTestActions
             record.PrefabStatus = record.HasPrefab ? "LOADED (0_Items/" + prefabName + ")" : "MISSING (0_Items/" + prefabName + ")";
             record.Components = DescribeComponents(record.Prefab != null ? record.Prefab : item.gameObject);
             record.Behaviour = DescribeBehaviour(item, record.Prefab);
+            record.Physics = DescribePhysics(record.Prefab != null ? record.Prefab : item.gameObject);
         }
         catch (Exception exception)
         {
@@ -217,9 +220,52 @@ internal sealed class PeakGameplayTestActions
         return signatures.Count == 0 ? "no recognised spawn/lifecycle methods found" : String.Join("; ", signatures);
     }
 
+    private static string DescribePhysics(GameObject? target)
+    {
+        if (target == null) return "prefab unavailable";
+        try
+        {
+            var bodies = target.GetComponentsInChildren<Rigidbody>(true);
+            if (bodies == null || bodies.Length == 0)
+                return "no Rigidbody components found";
+            return String.Join(" | ", bodies.Select(body =>
+                body.gameObject.name +
+                "[kinematic=" + body.isKinematic +
+                ",gravity=" + body.useGravity +
+                ",collisions=" + body.detectCollisions +
+                ",sleeping=" + body.IsSleeping() +
+                ",mass=" + body.mass.ToString("0.###") + "]"));
+        }
+        catch (Exception exception)
+        {
+            return "ERROR: " + exception.GetBaseException().GetType().Name;
+        }
+    }
+
+    private static void LogRuntimePhysics(GameObject target, string itemName)
+    {
+        try
+        {
+            var bodies = target.GetComponentsInChildren<Rigidbody>(true);
+            var detail = bodies == null || bodies.Length == 0
+                ? "no Rigidbody components"
+                : String.Join(" | ", bodies.Select(body =>
+                    body.gameObject.name +
+                    "[kinematic=" + body.isKinematic +
+                    ",gravity=" + body.useGravity +
+                    ",collisions=" + body.detectCollisions +
+                    ",sleeping=" + body.IsSleeping() + "]"));
+            Plugin.Log.LogInfo("PEAK spawned item physics: " + itemName + " | " + detail);
+        }
+        catch (Exception exception)
+        {
+            Plugin.Log.LogWarning("Could not inspect spawned physics for " + itemName + ": " + exception.GetBaseException().GetType().Name);
+        }
+    }
+
     private static void AddBehaviourSignatures(Type type, ISet<string> output)
     {
-        string[] relevant = { "Spawn", "Awake", "Start", "OnEnable", "OnDisable", "Setup", "Init", "Initialize", "Pickup", "Interact", "Use", "Consume", "OnSpawn" };
+        string[] relevant = { "Spawn", "Awake", "Start", "OnEnable", "OnDisable", "Setup", "Init", "Initialize", "Pickup", "Interact", "Use", "Consume", "OnSpawn", "Wake", "Sleep", "Physics", "Kinematic", "Active", "State" };
         foreach (var method in type.GetMethods(InstanceFlags | BindingFlags.DeclaredOnly))
         {
             if (!relevant.Any(word => method.Name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0)) continue;
@@ -458,6 +504,7 @@ internal sealed class PeakGameplayTestActions
             var position = transform.position + Vector3.up * 2f;
             var spawned = instantiate.Invoke(null, new object?[] { "0_Items/" + itemName, position, Quaternion.identity, (byte)0, null });
             if (spawned == null) return FailSpawn("PhotonNetwork.Instantiate returned no object for " + itemName + ".", out message);
+            LogRuntimePhysics(spawned, itemName);
             message = "Spawned item into the world: " + itemName + ".";
             Plugin.Log.LogInfo(message);
             return true;
