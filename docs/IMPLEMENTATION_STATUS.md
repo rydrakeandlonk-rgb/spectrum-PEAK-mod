@@ -8,7 +8,7 @@ The plugin has a successful buildable BepInEx entry point, Spectrum device pairi
 
 ### Implemented
 
-- BepInEx plugin entry point, plugin GUID, and version 0.5.0.
+- BepInEx plugin entry point, plugin GUID, and version 0.6.0.
 - Read-only PEAK session observer sampling `Peak.Network.NetCode.Session`, `NetCode.Matchmaking`, Photon player list, and `RunManager` on Unity's main thread.
 - Change-only snapshots with player actor IDs/nicknames, lobby ID, local actor ID, host/run state, and game/mod versions.
 - Integration enabled by default, with a one-time migration for existing configurations; users can still disable it afterward.
@@ -21,7 +21,8 @@ The plugin has a successful buildable BepInEx entry point, Spectrum device pairi
 - Thread-safe snapshot buffer so the networking task never calls Unity, Photon, or PEAK APIs.
 - Snapshot serializer and change detection; changed snapshots are sent as `session.state` and acknowledged by Game Mods.
 - WebSocket frame assembly and a 16 KB inbound message bound.
-- Existing Control Center PEAK monitoring section and authenticated session status endpoint.
+- Existing Control Center PEAK monitoring section and authenticated session status endpoint; the dashboard lists only connected sessions with an active lobby.
+- F8 in-game PEAK pairing/status panel; opens the existing verification URL from the game and displays the pairing state.
 - Uploaded PEAK Managed assemblies, including Photon PUN/Realtime and Zorro Photon utility libraries.
 
 ### Verification state
@@ -29,7 +30,7 @@ The plugin has a successful buildable BepInEx entry point, Spectrum device pairi
 - [x] Initial plugin build succeeded.
 - [x] Connection and pairing protocol inspected against the current Game Mods Worker.
 - [x] Session-state schema checked against `PeakHostSession.normalizePeakSessionState`.
-- [ ] CI build for version 0.5.0 and packaged artifact upload.
+- [ ] CI build for version 0.6.0 and packaged artifact upload.
 - [ ] Pairing and connection tested inside PEAK.
 - [ ] Live session snapshot reported from PEAK.
 - [x] Lobby/player adapter implemented against verified game APIs.
@@ -44,10 +45,16 @@ The plugin has a successful buildable BepInEx entry point, Spectrum device pairi
 - Event Hub Channel Point delivery.
 - Separate Charity Worker event delivery.
 
-## Packaging and configuration changes in 0.5.0
+## Packaging and configuration changes in 0.6.0
 
 - GitHub Actions packages the DLL inside SpectrumPEAKMod/ so the downloaded artifact has the intended install folder.
 - New installs enable the connection by default; existing installs are migrated once without requiring manual configuration edits.
+
+## In-game pairing and active-lobby display in 0.6.0
+
+- F8 opens the Spectrum PEAK pairing/status panel.
+- The panel displays the current device code and opens the prefilled Control Center approval URL.
+- Control Center hides disconnected accounts and connected sessions without an active lobby.
 
 ## Next implementation gate
 
