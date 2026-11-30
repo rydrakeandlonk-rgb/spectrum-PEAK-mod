@@ -1,3 +1,10 @@
+## 0.17.0
+- Add a Twitch-redemption-only 1-in-1,000 Scoutmaster summon; the rare result replaces the normal random item so one redemption creates one summon.
+- Spawn the Scoutmaster through PEAK's networked character prefab path, using room-object authority on the Master Client and a player-owned network object for a paired client.
+- Assign the newly spawned Scoutmaster to the exact paired broadcaster's local PEAK character for a forced 120-second target window; log spawn and target-assignment failures explicitly.
+- Keep the Control Center manual random-item test unchanged and preserve paired-broadcaster routing.
+- Package as a test-only 0.17.0 build pending multiplayer runtime validation.
+
 ## 0.16.0
 - Improve PEAK ground-state spawning by resolving the Item component throughout the prefab hierarchy and reactivating child Rigidbody gravity/collision and collider state after the native Ground transition.
 - Add permanent, non-overridable exclusions for Passport and all chess-related items, including prefab-name aliases; apply exclusions to catalogue selection, manual test spawning, and random Twitch summons.
