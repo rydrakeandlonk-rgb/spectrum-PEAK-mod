@@ -481,11 +481,13 @@ internal sealed class PeakGameplayTestActions
         if (!(centerValue is Vector3 playerPosition))
             throw new InvalidOperationException("PEAK Character.Center did not return the target player's live body position.");
 
-        var playerForward = targetCharacter.transform.forward;
+        var playerForward = GetPlayerLookDirection(targetCharacter);
         if (playerForward.sqrMagnitude < 0.001f)
-            throw new InvalidOperationException("The target player's facing direction is unavailable.");
+            throw new InvalidOperationException("The target player's live look direction is unavailable.");
 
-        playerForward.Normalize();
+        playerForward = Vector3.ProjectOnPlane(playerForward, Vector3.up).normalized;
+        if (playerForward.sqrMagnitude < 0.001f)
+            throw new InvalidOperationException("The target player's horizontal look direction is unavailable.");
         var spawnPosition = playerPosition + playerForward * 1.75f + Vector3.up * 0.75f;
         Plugin.Log.LogInfo(
             $"PEAK spawn positioning: item={itemName}, target_actor={targetActorId}, " +
@@ -497,6 +499,26 @@ internal sealed class PeakGameplayTestActions
     // Apply PEAK's own ground-item lifecycle after network instantiation. This
     // enables gravity, makes the Rigidbody dynamic, restores colliders, and
     // applies the game's normal ground-item scale instead of guessing at physics.
+    // PEAK's Character root transform is not the authoritative camera/look
+    // direction. CharacterData.lookDirection tracks the player's actual facing.
+    private static Vector3 GetPlayerLookDirection(Component targetCharacter)
+    {
+        var dataField = targetCharacter.GetType().GetField("data", InstanceFlags);
+        var dataProperty = targetCharacter.GetType().GetProperty("data", InstanceFlags);
+        var data = dataField?.GetValue(targetCharacter) ?? dataProperty?.GetValue(targetCharacter);
+        if (data == null)
+            throw new InvalidOperationException("The target player's CharacterData is unavailable.");
+
+        var dataType = data.GetType();
+        var directionField = dataType.GetField("lookDirection", InstanceFlags);
+        var directionProperty = dataType.GetProperty("lookDirection", InstanceFlags);
+        var value = directionField?.GetValue(data) ?? directionProperty?.GetValue(data);
+        if (!(value is Vector3 direction))
+            throw new InvalidOperationException("CharacterData.lookDirection was not available as a Vector3.");
+
+        return direction;
+    }
+
     private static bool TrySetItemGroundState(GameObject spawned, string itemName, out string error)
     {
         error = "";
@@ -545,9 +567,9 @@ internal sealed class PeakGameplayTestActions
 
     private static Quaternion GetPlayerFacingRotation(Component targetCharacter, int targetActorId, string itemName)
     {
-        var forward = Vector3.ProjectOnPlane(targetCharacter.transform.forward, Vector3.up);
+        var forward = Vector3.ProjectOnPlane(GetPlayerLookDirection(targetCharacter), Vector3.up);
         if (forward.sqrMagnitude < 0.001f)
-            throw new InvalidOperationException("The target player's horizontal facing direction is unavailable.");
+            throw new InvalidOperationException("The target player's horizontal look direction is unavailable.");
 
         forward.Normalize();
         var rotation = Quaternion.LookRotation(forward, Vector3.up);
