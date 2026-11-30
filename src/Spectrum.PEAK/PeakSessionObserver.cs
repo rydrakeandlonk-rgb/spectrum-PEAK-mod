@@ -140,8 +140,11 @@ internal sealed class PeakSessionObserver
         if (instance == null)
             return false;
 
-        var field = runManagerType.GetField("runStarted", InstanceFlags);
-        return field != null && field.GetValue(instance) is bool active && active;
+        var startedField = runManagerType.GetField("runStarted", InstanceFlags);
+        var timerField = runManagerType.GetField("timerActive", InstanceFlags);
+        var started = startedField != null && startedField.GetValue(instance) is bool hasStarted && hasStarted;
+        var timerActive = timerField != null && timerField.GetValue(instance) is bool isTimerActive && isTimerActive;
+        return started && timerActive;
     }
 
     private static Type? ResolveType(string fullName)
