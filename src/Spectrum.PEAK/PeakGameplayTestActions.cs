@@ -416,12 +416,13 @@ internal sealed class PeakGameplayTestActions
             if (instantiate == null)
                 return FailSleep("Expected PhotonNetwork.Instantiate overload was not found.", out message);
 
-            var spawnPosition = GetPlayerForwardSpawnPosition(localCharacter.transform);
+            var spawnPosition = GetPlayerForwardSpawnPosition(localCharacter, targetActorId, napBerry.Name);
             spawnedObject = instantiate.Invoke(null, new object?[] {
                 "0_Items/" + napBerry.Name, spawnPosition, Quaternion.identity, (byte)0, null
             }) as GameObject;
             if (spawnedObject == null)
                 return FailSleep("PhotonNetwork.Instantiate returned no Nap Berry object.", out message);
+            Plugin.Log.LogInfo($"PEAK Nap Berry object confirmed: target_actor={targetActorId}, requested_position={spawnPosition}, actual_position={spawnedObject.transform.position}.");
 
             var itemType = ResolveType("Item");
             var itemComponent = itemType != null ? spawnedObject.GetComponent(itemType) as Component : null;
@@ -470,11 +471,27 @@ internal sealed class PeakGameplayTestActions
         }
     }
 
-    // Place spawned items just ahead of the player's facing direction, with a small lift
-    // so they do not begin intersecting the floor or the player's collider.
-    private static Vector3 GetPlayerForwardSpawnPosition(Transform playerTransform)
+    // PEAK's Character root can remain at its spawn anchor while its ragdoll/body
+    // moves through the world. Use Character.Center (the live torso position), not
+    // character.transform.position, as the spatial origin for every item spawn.
+    private static Vector3 GetPlayerForwardSpawnPosition(Component targetCharacter, int targetActorId, string itemName)
     {
-        return playerTransform.position + playerTransform.forward * 1.75f + Vector3.up * 0.75f;
+        var centerProperty = targetCharacter.GetType().GetProperty("Center", InstanceFlags);
+        var centerValue = centerProperty?.GetValue(targetCharacter);
+        if (!(centerValue is Vector3 playerPosition))
+            throw new InvalidOperationException("PEAK Character.Center did not return the target player's live body position.");
+
+        var playerForward = targetCharacter.transform.forward;
+        if (playerForward.sqrMagnitude < 0.001f)
+            throw new InvalidOperationException("The target player's facing direction is unavailable.");
+
+        playerForward.Normalize();
+        var spawnPosition = playerPosition + playerForward * 1.75f + Vector3.up * 0.75f;
+        Plugin.Log.LogInfo(
+            $"PEAK spawn positioning: item={itemName}, target_actor={targetActorId}, " +
+            $"character_root={targetCharacter.transform.position}, body_center={playerPosition}, " +
+            $"forward={playerForward}, spawn_position={spawnPosition}.");
+        return spawnPosition;
     }
 
     private static void TryDestroyNetworkObject(GameObject target)
@@ -520,9 +537,10 @@ internal sealed class PeakGameplayTestActions
             if (instantiate == null) return FailSpawn("Expected PhotonNetwork.Instantiate overload was not found.", out message);
 
             var transform = localCharacter.transform;
-            var position = GetPlayerForwardSpawnPosition(transform);
+            var position = GetPlayerForwardSpawnPosition(localCharacter, targetActorId, itemName);
             var spawned = instantiate.Invoke(null, new object?[] { "0_Items/" + itemName, position, Quaternion.identity, (byte)0, null }) as GameObject;
             if (spawned == null) return FailSpawn("PhotonNetwork.Instantiate returned no object for " + itemName + ".", out message);
+            Plugin.Log.LogInfo($"PEAK spawned object confirmed: item={itemName}, target_actor={targetActorId}, requested_position={position}, actual_position={spawned.transform.position}.");
             LogRuntimePhysics(spawned, itemName);
             message = "Spawned item into the world: " + itemName + ".";
             Plugin.Log.LogInfo(message);
