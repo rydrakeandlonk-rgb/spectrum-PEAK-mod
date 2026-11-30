@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using UnityEngine;
 
 namespace Spectrum.PEAK;
@@ -97,7 +98,7 @@ internal sealed class PeakGameplayTestActions
             var exclusionVersion = Plugin.Settings.DefaultExclusionsVersion.Value;
             var applyInitialExclusions = exclusionVersion < 1;
             var applyScoutmastersSoulExclusion = exclusionVersion < 2;
-            var applyHardExclusions = exclusionVersion < 4;
+            var applyHardExclusions = exclusionVersion < 5;
             foreach (DictionaryEntry entry in lookup)
             {
                 var record = InspectEntry(entry);
@@ -126,8 +127,8 @@ internal sealed class PeakGameplayTestActions
             }
             if (applyHardExclusions)
             {
-                Plugin.Settings.DefaultExclusionsVersion.Value = 4;
-                Plugin.Log.LogInfo("Applied hard PEAK summon exclusions v4 (Passport and all chess pieces: King, Queen, Knight, Rook, Bishop, and Pawn; also detects ChessStabilizer prefabs).");
+                Plugin.Settings.DefaultExclusionsVersion.Value = 5;
+                Plugin.Log.LogInfo("Applied hard PEAK summon exclusions v5 (Passport and all C_ chess-piece prefab families, including variants; also detects ChessStabilizer prefabs).");
             }
             Plugin.Settings.Save();
             _items.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
@@ -340,12 +341,19 @@ internal sealed class PeakGameplayTestActions
 
     private static bool IsHardExcludedName(string value)
     {
-        var identity = (value ?? "").Replace("_", "").Replace(" ", "").Replace("'", "").ToLowerInvariant();
+        var rawIdentity = (value ?? "").Trim();
+        var identity = rawIdentity.Replace("_", "").Replace(" ", "").Replace("'", "").ToLowerInvariant();
         if (identity.Contains("passport") || identity.Contains("chess")) return true;
 
+        // PEAK's remaining untagged chess pieces use C_ prefabs (for example C_King,
+        // C_Bishop_f and C_Rook_m Variant). Require a boundary after the piece name
+        // so C_Kingberry / Kingberry Green remain ordinary eligible berries.
+        if (Regex.IsMatch(rawIdentity, @"^C[_\\s-]*(King|Queen|Knight|Rook|Bishop|Pawn)(?:$|[\\s_-])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            return true;
+
         // Match complete catalogue/prefab identities and explicit chess-piece aliases.
-        // Do not use a loose "king" substring: Green Kingberry is an ordinary berry
-        // whose pocket label can be misleading, not a chess-piece catalogue identity.
+        // Never use a loose "king" substring: Green Kingberry is a normal berry.
         string[] chessPieceNames =
         {
             "king", "queen", "knight", "rook", "bishop", "pawn",
