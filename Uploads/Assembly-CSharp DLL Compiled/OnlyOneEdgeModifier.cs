@@ -1,0 +1,62 @@
+using UnityEngine;
+using UnityEngine.UI.ProceduralImage;
+
+[ModifierID("Only One Edge")]
+public class OnlyOneEdgeModifier : ProceduralImageModifier
+{
+	public enum ProceduralImageEdge
+	{
+		Top,
+		Bottom,
+		Left,
+		Right
+	}
+
+	[SerializeField]
+	private float radius;
+
+	[SerializeField]
+	private ProceduralImageEdge side;
+
+	public float Radius
+	{
+		get
+		{
+			return radius;
+		}
+		set
+		{
+			radius = value;
+			_Graphic.SetVerticesDirty();
+		}
+	}
+
+	public ProceduralImageEdge Side
+	{
+		get
+		{
+			return side;
+		}
+		set
+		{
+			side = value;
+		}
+	}
+
+	public override Vector4 CalculateRadius(Rect imageRect)
+	{
+		//IL_0035: Unknown result type (might be due to invalid IL or missing references)
+		//IL_006d: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0089: Unknown result type (might be due to invalid IL or missing references)
+		//IL_0051: Unknown result type (might be due to invalid IL or missing references)
+		//IL_00a3: Unknown result type (might be due to invalid IL or missing references)
+		return side switch
+		{
+			ProceduralImageEdge.Top => new Vector4(radius, radius, 0f, 0f), 
+			ProceduralImageEdge.Right => new Vector4(0f, radius, radius, 0f), 
+			ProceduralImageEdge.Bottom => new Vector4(0f, 0f, radius, radius), 
+			ProceduralImageEdge.Left => new Vector4(radius, 0f, 0f, radius), 
+			_ => new Vector4(0f, 0f, 0f, 0f), 
+		};
+	}
+}
