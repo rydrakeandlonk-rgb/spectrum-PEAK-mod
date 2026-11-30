@@ -1,3 +1,8 @@
+## 0.5.0
+- Package the plugin under the correctly named SpectrumPEAKMod folder in GitHub Actions artifacts.
+- Enable the Spectrum connection by default for new installations.
+- Migrate existing configurations once so users upgrading from earlier versions do not need to manually enable the integration; the setting remains user-configurable afterward.
+
 ## 0.4.0
 - Added a read-only PEAK session observer using the verified `Peak.Network.NetCode` session and matchmaking APIs.
 - Reports Photon player actor IDs and nicknames, local actor ID, lobby ID, host state, run state, and game/mod versions.
