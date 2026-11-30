@@ -8,7 +8,9 @@ The plugin has a successful buildable BepInEx entry point, Spectrum device pairi
 
 ### Implemented
 
-- BepInEx plugin entry point, plugin GUID, and version 0.4.0.\n- Read-only PEAK session observer sampling `Peak.Network.NetCode.Session`, `NetCode.Matchmaking`, Photon player list, and `RunManager` on Unity's main thread.\n- Change-only snapshots with player actor IDs/nicknames, lobby ID, local actor ID, host/run state, and game/mod versions.
+- BepInEx plugin entry point, plugin GUID, and version 0.4.0.
+- Read-only PEAK session observer sampling `Peak.Network.NetCode.Session`, `NetCode.Matchmaking`, Photon player list, and `RunManager` on Unity's main thread.
+- Change-only snapshots with player actor IDs/nicknames, lobby ID, local actor ID, host/run state, and game/mod versions.
 - Configuration to enable the integration and store the private broadcaster-scoped host credential.
 - Device-code pairing through the existing Spectrum Game Mods Worker.
 - Control Center approval using the signed-in active Spectrum member identity.
@@ -45,7 +47,7 @@ The plugin has a successful buildable BepInEx entry point, Spectrum device pairi
 
 Build and test the read-only session observer inside PEAK. Confirm lobby transitions and player joins/leaves are reflected in the Control Center. The observer uses reflection against the verified game types so the CI build does not require a local game installation.
 
-The uploaded original `Assembly-CSharp.dll` is present in the repository, but the GitHub text-file interface cannot return its binary contents. Only request individual decompiled source files once the required game types have been identified.
+The decompiled `Assembly-CSharp` source is retained in `Uploads/Assembly-CSharp DLL Compiled` for reference. The plugin itself uses reflection so CI does not need those game assemblies.
 
 ## Build
 
