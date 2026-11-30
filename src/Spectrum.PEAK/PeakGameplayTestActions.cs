@@ -93,13 +93,14 @@ internal sealed class PeakGameplayTestActions
             {
                 var record = InspectEntry(entry);
                 if (record == null) continue;
-                ApplyDefaultExclusion(record);
-                if (record.IsBlocked) _blocked.Add(record.Key);
+                if (!Plugin.Settings.DefaultExclusionsSeeded.Value && IsDefaultExcluded(record))
+                    _blocked.Add(record.Key);
                 record.IsBlocked = _blocked.Contains(record.Key);
                 _items.Add(record);
             }
 
             Plugin.Settings.BlockedItemIds.Value = String.Join(";", _blocked.OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
+            Plugin.Settings.DefaultExclusionsSeeded.Value = true;
             Plugin.Settings.Save();
             _items.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
             report.AppendLine("SUMMARY");
@@ -261,11 +262,10 @@ internal sealed class PeakGameplayTestActions
         return null;
     }
 
-    private static void ApplyDefaultExclusion(CatalogueItem item)
+    private static bool IsDefaultExcluded(CatalogueItem item)
     {
         var identity = (item.Key + " " + item.Name + " " + item.ItemId).Replace("_", "").Replace(" ", "").ToLowerInvariant();
-        if (identity.Contains("climbingchalk") || identity.Contains("chess"))
-            item.IsBlocked = true;
+        return identity.Contains("climbingchalk") || identity.Contains("chess");
     }
 
     public void ToggleSelectedBlock()
