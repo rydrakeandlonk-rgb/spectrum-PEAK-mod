@@ -26,6 +26,7 @@ public sealed class Plugin : BaseUnityPlugin
 
     private PeakConnectionClient? _connection;
     private PeakSessionObserver? _sessionObserver;
+    private PeakGameApiInspector? _gameApiInspector;
     private PeakPairingMenu? _pairingMenu;
     private float _nextSessionPoll;
 
@@ -35,6 +36,7 @@ public sealed class Plugin : BaseUnityPlugin
         Settings = new PluginSettings(Config);
         SessionState = new PeakSessionStateBuffer();
         _sessionObserver = new PeakSessionObserver(SessionState);
+        _gameApiInspector = new PeakGameApiInspector();
 
         Log.LogInfo($"{PluginName} {PluginVersion} loaded.");
         PluginDiagnostics.LogStartup(Log, Settings);
@@ -54,6 +56,7 @@ public sealed class Plugin : BaseUnityPlugin
         if (Time.unscaledTime < _nextSessionPoll) return;
         _nextSessionPoll = Time.unscaledTime + 1f;
         _sessionObserver?.Poll();
+        _gameApiInspector?.Poll();
     }
 
     private void OnDestroy()
