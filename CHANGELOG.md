@@ -1,3 +1,8 @@
+## 0.6.0
+- Add an F8 in-game Spectrum PEAK panel showing pairing status and the current device code.
+- Open the existing Control Center approval URL directly from PEAK; no log copying or manual code entry is needed.
+- Keep Twitch account approval in Control Center so the existing authenticated consent flow remains in place.
+
 ## 0.5.0
 - Package the plugin under the correctly named SpectrumPEAKMod folder in GitHub Actions artifacts.
 - Enable the Spectrum connection by default for new installations.
