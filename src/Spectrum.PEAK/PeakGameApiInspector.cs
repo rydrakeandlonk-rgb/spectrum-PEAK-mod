@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Reflection;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Spectrum.PEAK;
@@ -11,30 +12,86 @@ namespace Spectrum.PEAK;
 /// </summary>
 internal sealed class PeakGameApiInspector
 {
-    private const BindingFlags StaticFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+    private const BindingFlags StaticFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy;
     private const BindingFlags InstanceFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+    private bool _started;
+    private bool _typeReported;
+    private bool _instanceReported;
+    private bool _lookupReported;
     private bool _completed;
+    private float _nextRetryLog;
 
     public void Poll()
     {
         if (_completed) return;
 
+        if (!_started)
+        {
+            _started = true;
+            Plugin.Log.LogInfo("PEAK item database inspector started; waiting for ItemDatabase to become available.");
+        }
+
         try
         {
             var itemDatabaseType = ResolveType("ItemDatabase");
-            if (itemDatabaseType == null) return;
+            if (itemDatabaseType == null)
+            {
+                LogRetry("ItemDatabase type has not appeared in loaded assemblies yet.");
+                return;
+            }
+
+            if (!_typeReported)
+            {
+                _typeReported = true;
+                Plugin.Log.LogInfo("PEAK item database type found: " + itemDatabaseType.FullName +
+                    " (assembly=" + itemDatabaseType.Assembly.GetName().Name + ").");
+            }
 
             var database = ResolveDatabaseInstance(itemDatabaseType);
-            if (database == null) return;
+            if (database == null)
+            {
+                LogRetry("ItemDatabase type exists, but its SingletonAsset instance is not ready.");
+                return;
+            }
 
-            var lookup = itemDatabaseType.GetField("itemLookup", InstanceFlags)?.GetValue(database) as IDictionary;
-            if (lookup == null || lookup.Count == 0) return;
+            if (!_instanceReported)
+            {
+                _instanceReported = true;
+                Plugin.Log.LogInfo("PEAK ItemDatabase singleton resolved: " + database.GetType().FullName + ".");
+            }
+
+            var lookupField = itemDatabaseType.GetField("itemLookup", InstanceFlags);
+            if (lookupField == null)
+            {
+                Plugin.Log.LogError("PEAK ItemDatabase.itemLookup field was not found; inspector cannot enumerate vanilla items.");
+                _completed = true;
+                return;
+            }
+
+            var lookup = lookupField.GetValue(database) as IDictionary;
+            if (lookup == null)
+            {
+                LogRetry("ItemDatabase.itemLookup exists but is not available as a dictionary yet.");
+                return;
+            }
+
+            if (!_lookupReported)
+            {
+                _lookupReported = true;
+                Plugin.Log.LogInfo("PEAK item lookup found. Current entries: " + lookup.Count + ".");
+            }
+
+            if (lookup.Count == 0)
+            {
+                LogRetry("PEAK item lookup is present but currently empty; waiting for item definitions to load.");
+                return;
+            }
 
             var validCount = 0;
             var invalidCount = 0;
             var unknownCount = 0;
-            var candidates = new System.Collections.Generic.List<string>();
-            var allNames = new System.Collections.Generic.List<string>();
+            var candidates = new List<string>();
+            var allNames = new List<string>();
 
             foreach (DictionaryEntry entry in lookup)
             {
@@ -42,7 +99,7 @@ internal sealed class PeakGameApiInspector
                 if (item == null) continue;
 
                 var itemName = item.gameObject != null ? item.gameObject.name : item.name;
-                var validMethod = item.GetType().GetMethod("IsValidToSpawn", InstanceFlags, null, Type.EmptyTypes, null);
+                var validMethod = FindMethod(item.GetType(), "IsValidToSpawn");
                 if (validMethod == null)
                 {
                     unknownCount++;
@@ -80,41 +137,58 @@ internal sealed class PeakGameApiInspector
         }
         catch (Exception exception)
         {
-            Plugin.Log.LogWarning("PEAK item database inspection will retry: " + exception.GetBaseException().Message);
+            LogRetry("Inspection encountered " + exception.GetType().Name + ": " + exception.GetBaseException().Message);
         }
+    }
+
+    private void LogRetry(string message)
+    {
+        if (Time.unscaledTime < _nextRetryLog) return;
+        _nextRetryLog = Time.unscaledTime + 10f;
+        Plugin.Log.LogWarning("PEAK item database inspection: " + message);
     }
 
     private static object? ResolveDatabaseInstance(Type itemDatabaseType)
     {
-        foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+        // The SingletonAsset<T> base class lives in Zorro.Core on current PEAK
+        // builds, so searching only for a global-namespace type is unreliable.
+        for (var current = itemDatabaseType; current != null; current = current.BaseType)
         {
-            var singletonType = assembly.GetType("SingletonAsset" + "`" + "1", false);
-            if (singletonType == null) continue;
-
             try
             {
-                var closedType = singletonType.MakeGenericType(itemDatabaseType);
-                var instanceProperty = closedType.GetProperty("Instance", StaticFlags);
-                var instance = instanceProperty?.GetValue(null);
-                if (instance != null) return instance;
+                var instanceProperty = current.GetProperty("Instance", StaticFlags);
+                if (instanceProperty?.GetMethod?.IsStatic == true)
+                {
+                    var instance = instanceProperty.GetValue(null);
+                    if (instance != null) return instance;
+                }
             }
             catch
             {
-                // The game may not have loaded the database singleton yet.
+                // A singleton may exist before its asset is loaded.
             }
         }
 
-        return itemDatabaseType.GetProperty("Instance", StaticFlags)?.GetValue(null);
+        return null;
+    }
+
+    private static MethodInfo? FindMethod(Type type, string methodName)
+    {
+        for (var current = type; current != null; current = current.BaseType)
+        {
+            var method = current.GetMethod(methodName, InstanceFlags, null, Type.EmptyTypes, null);
+            if (method != null) return method;
+        }
+        return null;
     }
 
     private static string DescribeCandidate(Component item, string itemName)
     {
         var components = item.gameObject.GetComponents(typeof(Component));
-        var names = new System.Collections.Generic.List<string>();
+        var names = new List<string>();
         foreach (var component in components)
         {
-            if (component != null)
-                names.Add(component.GetType().Name);
+            if (component != null) names.Add(component.GetType().Name);
         }
         names.Sort(StringComparer.Ordinal);
         return itemName + " [item_id=" + ReadItemId(item) + "; components=" + String.Join("|", names) + "]";
@@ -122,8 +196,12 @@ internal sealed class PeakGameApiInspector
 
     private static string ReadItemId(Component item)
     {
-        var field = item.GetType().GetField("itemID", InstanceFlags);
-        return field?.GetValue(item)?.ToString() ?? "unknown";
+        for (var current = item.GetType(); current != null; current = current.BaseType)
+        {
+            var field = current.GetField("itemID", InstanceFlags);
+            if (field != null) return field.GetValue(item)?.ToString() ?? "null";
+        }
+        return "unknown";
     }
 
     private static Type? ResolveType(string fullName)
