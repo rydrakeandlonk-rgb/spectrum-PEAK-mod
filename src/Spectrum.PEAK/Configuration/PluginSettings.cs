@@ -15,6 +15,7 @@ internal sealed class PluginSettings
     public ConfigEntry<string> HostToken { get; }
     public ConfigEntry<string> BroadcasterUserId { get; }
     public ConfigEntry<string> BlockedItemIds { get; }
+    public ConfigEntry<bool> DefaultExclusionsSeeded { get; }
     private ConfigEntry<int> ConfigVersion { get; }
 
     public PluginSettings(ConfigFile config)
@@ -43,6 +44,12 @@ internal sealed class PluginSettings
             "BlockedItemIds",
             "",
             "Semicolon-separated PEAK item database keys excluded from random item rewards.");
+
+        DefaultExclusionsSeeded = config.Bind(
+            "Item Catalogue",
+            "DefaultExclusionsSeeded",
+            false,
+            "Internal migration flag for the initial Climbing Chalk and chess-piece exclusions.");
 
         VerboseLogging = config.Bind(
             "Diagnostics",
