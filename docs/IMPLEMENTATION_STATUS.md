@@ -4,11 +4,11 @@ Last updated: 2026-11-30
 
 ## Current state
 
-The plugin has a successful buildable BepInEx entry point, Spectrum device pairing, authenticated WebSocket transport, and a game-neutral session snapshot reporting boundary.
+The plugin has a successful buildable BepInEx entry point, Spectrum device pairing, authenticated WebSocket transport, and a game-neutral session snapshot reporting boundary, and a read-only observer for PEAK's live lobby/player state.
 
 ### Implemented
 
-- BepInEx plugin entry point, plugin GUID, and version 0.3.0.
+- BepInEx plugin entry point, plugin GUID, and version 0.4.0.\n- Read-only PEAK session observer sampling `Peak.Network.NetCode.Session`, `NetCode.Matchmaking`, Photon player list, and `RunManager` on Unity's main thread.\n- Change-only snapshots with player actor IDs/nicknames, lobby ID, local actor ID, host/run state, and game/mod versions.
 - Configuration to enable the integration and store the private broadcaster-scoped host credential.
 - Device-code pairing through the existing Spectrum Game Mods Worker.
 - Control Center approval using the signed-in active Spectrum member identity.
@@ -29,13 +29,13 @@ The plugin has a successful buildable BepInEx entry point, Spectrum device pairi
 - [ ] CI build for version 0.3.0 and artifact upload.
 - [ ] Pairing and connection tested inside PEAK.
 - [ ] Live session snapshot reported from PEAK.
-- [ ] Lobby/player adapter implemented against verified game APIs.
+- [x] Lobby/player adapter implemented against verified game APIs.
 - [ ] Control Center live roster verified in a multiplayer lobby.
 
 ### Not implemented
 
 - PEAK-specific lobby lifecycle hooks.
-- Reading PEAK's current lobby, local actor, host state, or player roster.
+- Runtime verification of lobby, local actor, host state, run state, and player roster inside PEAK.
 - Mapping Steam/PEAK player identities to Twitch accounts.
 - Any gameplay action or world mutation.
 - Event Hub Channel Point delivery.
@@ -43,7 +43,7 @@ The plugin has a successful buildable BepInEx entry point, Spectrum device pairi
 
 ## Next implementation gate
 
-Inspect the PEAK game assembly's lobby and player lifecycle types. Implement a read-only adapter that publishes snapshots to `Plugin.SessionState` from Unity's main thread. The WebSocket client will transport those snapshots without touching game APIs.
+Build and test the read-only session observer inside PEAK. Confirm lobby transitions and player joins/leaves are reflected in the Control Center. The observer uses reflection against the verified game types so the CI build does not require a local game installation.
 
 The uploaded original `Assembly-CSharp.dll` is present in the repository, but the GitHub text-file interface cannot return its binary contents. Only request individual decompiled source files once the required game types have been identified.
 
