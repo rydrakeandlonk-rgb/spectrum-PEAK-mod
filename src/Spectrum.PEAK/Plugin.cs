@@ -1,5 +1,4 @@
 using BepInEx;
-using BepInEx.Logging;
 using Spectrum.PEAK.Configuration;
 using Spectrum.PEAK.Connection;
 using Spectrum.PEAK.Diagnostics;
@@ -18,9 +17,9 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "rydrake.spectrum.peak";
     public const string PluginName = "Spectrum PEAK";
-    public const string PluginVersion = "0.6.0";
+    public const string PluginVersion = "0.7.0";
 
-    internal static ManualLogSource Log { get; private set; } = null!;
+    internal static SpectrumLog Log { get; private set; } = null!;
     internal static PluginSettings Settings { get; private set; } = null!;
     internal static PeakSessionStateBuffer SessionState { get; private set; } = null!;
 
@@ -28,17 +27,18 @@ public sealed class Plugin : BaseUnityPlugin
     private PeakSessionObserver? _sessionObserver;
     private PeakGameApiInspector? _gameApiInspector;
     private PeakPairingMenu? _pairingMenu;
+    private PeakLiveConsole? _liveConsole;
     private float _nextSessionPoll;
 
     private void Awake()
     {
-        Log = Logger;
+        Log = new SpectrumLog(Logger);
         Settings = new PluginSettings(Config);
         SessionState = new PeakSessionStateBuffer();
         _sessionObserver = new PeakSessionObserver(SessionState);
         _gameApiInspector = new PeakGameApiInspector();
 
-        Log.LogInfo($"{PluginName} {PluginVersion} loaded.");
+        Log.LogInfo(PluginName + " " + PluginVersion + " loaded.");
         PluginDiagnostics.LogStartup(Log, Settings);
 
         _connection = new PeakConnectionClient(
@@ -47,8 +47,14 @@ public sealed class Plugin : BaseUnityPlugin
             Settings.BroadcasterUserId,
             SessionState);
         _connection.Start();
+
         _pairingMenu = gameObject.AddComponent<PeakPairingMenu>();
         _pairingMenu.Initialize(_connection);
+
+        _liveConsole = gameObject.AddComponent<PeakLiveConsole>();
+        _liveConsole.Initialize(Log, Settings);
+
+        Log.LogInfo("In-game live console ready. Press " + Settings.ConsoleToggleKey.Value + " to open it.");
     }
 
     private void Update()
@@ -62,6 +68,7 @@ public sealed class Plugin : BaseUnityPlugin
     private void OnDestroy()
     {
         _connection?.Dispose();
-        Log.LogInfo($"{PluginName} shutting down.");
+        Log.LogInfo(PluginName + " shutting down.");
+        Log.Dispose();
     }
 }
