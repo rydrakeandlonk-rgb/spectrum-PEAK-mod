@@ -16,6 +16,10 @@ internal sealed class PeakLiveConsole : MonoBehaviour
     private int _filter;
     private Vector2 _scroll;
     private Rect _window = new Rect(35f, 55f, 900f, 560f);
+    private GUIStyle? _normalStyle;
+    private GUIStyle? _warningStyle;
+    private GUIStyle? _errorStyle;
+    private string _actionStatus = "Ready. Test actions are host-only and do not require Twitch.";
     private const int WindowId = 731905;
 
     public void Initialize(SpectrumLog log, PluginSettings settings)
@@ -33,7 +37,16 @@ internal sealed class PeakLiveConsole : MonoBehaviour
     private void OnGUI()
     {
         if (!_visible || _log == null) return;
+        EnsureStyles();
         _window = GUI.Window(WindowId, _window, DrawWindow, "Spectrum PEAK - Live Console");
+    }
+
+    private void EnsureStyles()
+    {
+        if (_normalStyle != null) return;
+        _normalStyle = new GUIStyle(GUI.skin.label) { richText = true, wordWrap = true, fontSize = 12 };
+        _warningStyle = new GUIStyle(_normalStyle);
+        _errorStyle = new GUIStyle(_normalStyle);
     }
 
     private void DrawWindow(int id)
@@ -53,19 +66,17 @@ internal sealed class PeakLiveConsole : MonoBehaviour
 
         GUILayout.BeginHorizontal();
         if (GUILayout.Button("Refresh item catalogue", GUILayout.Width(170f)))
-            _gameplayTests.RefreshItemCatalogue();
+        {
+            var refreshed = _gameplayTests.RefreshItemCatalogue();
+            _actionStatus = refreshed ? "Item catalogue refreshed." : _gameplayTests.CatalogueStatus;
+        }
         if (GUILayout.Button("Test random item spawn", GUILayout.Width(170f)))
-        {
-            if (_gameplayTests.TrySpawnRandomItem(out var result))
-                Plugin.Log.LogInfo(result);
-        }
+            _gameplayTests.TrySpawnRandomItem(out _actionStatus);
         if (GUILayout.Button("Test Scoutmaster (120s)", GUILayout.Width(190f)))
-        {
-            if (_gameplayTests.TryCallScoutmasterForTwoMinutes(out var result))
-                Plugin.Log.LogInfo(result);
-        }
+            _gameplayTests.TryCallScoutmasterForTwoMinutes(out _actionStatus);
         GUILayout.EndHorizontal();
         GUILayout.Label(_gameplayTests.CatalogueStatus);
+        GUILayout.Label(_actionStatus);
 
         var lines = _log!.GetRecentLines(160)
             .Where(line => _filter == 0 ||
@@ -74,22 +85,26 @@ internal sealed class PeakLiveConsole : MonoBehaviour
             .ToArray();
 
         if (_autoScroll) _scroll.y = float.MaxValue;
-        _scroll = GUILayout.BeginScrollView(_scroll, GUILayout.Height(_window.height - 155f));
+        _scroll = GUILayout.BeginScrollView(_scroll, GUILayout.Height(_window.height - 175f));
         foreach (var line in lines)
         {
-            var style = new GUIStyle(GUI.skin.label)
-            {
-                richText = true,
-                wordWrap = true,
-                fontSize = 12
-            };
-            string rendered;
+            GUIStyle style;
+            string rendered = EscapeRichText(line);
             if (line.Contains("[ERROR]") || line.Contains("[FATAL]"))
-                rendered = "<color=#ff7777>" + EscapeRichText(line) + "</color>";
+            {
+                _errorStyle!.normal.textColor = new Color(1f, 0.47f, 0.47f);
+                style = _errorStyle;
+            }
             else if (line.Contains("[WARN]"))
-                rendered = "<color=#ffd479>" + EscapeRichText(line) + "</color>";
+            {
+                _warningStyle!.normal.textColor = new Color(1f, 0.83f, 0.47f);
+                style = _warningStyle;
+            }
             else
-                rendered = EscapeRichText(line);
+            {
+                _normalStyle!.normal.textColor = Color.white;
+                style = _normalStyle;
+            }
             GUILayout.Label(rendered, style, GUILayout.MinHeight(18f));
         }
         GUILayout.EndScrollView();
