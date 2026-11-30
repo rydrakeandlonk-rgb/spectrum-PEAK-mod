@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Net.Http;
 using System.Net.WebSockets;
@@ -11,6 +12,18 @@ using BepInEx.Configuration;
 using Spectrum.PEAK.Session;
 
 namespace Spectrum.PEAK.Connection;
+
+internal sealed class PeakGameCommand
+{
+    public string CommandId { get; }
+    public string Name { get; }
+
+    public PeakGameCommand(string commandId, string name)
+    {
+        CommandId = commandId;
+        Name = name;
+    }
+}
 
 /// <summary>
 /// Handles device pairing and the authenticated host connection.
@@ -26,6 +39,11 @@ internal sealed class PeakConnectionClient : IDisposable
     private readonly ConfigEntry<string> _hostToken;
     private readonly ConfigEntry<string> _broadcasterId;
     private readonly PeakSessionStateBuffer _sessionState;
+    private readonly ConcurrentQueue<PeakGameCommand> _incomingCommands = new ConcurrentQueue<PeakGameCommand>();
+    private readonly ConcurrentQueue<string> _outgoingMessages = new ConcurrentQueue<string>();
+    private readonly ConcurrentDictionary<string, string> _completedCommandAcks = new ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> _seenCommandIds = new ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
+    private readonly ConcurrentQueue<string> _commandHistory = new ConcurrentQueue<string>();
     private readonly CancellationTokenSource _shutdown = new CancellationTokenSource();
     private Task? _runner;
     private volatile string? _pairingCode;
@@ -159,10 +177,14 @@ internal sealed class PeakConnectionClient : IDisposable
         if (!ready.Contains("\"session.ready\""))
             throw new InvalidOperationException("Spectrum did not confirm the PEAK session handshake.");
 
-        _pairingMessage = "Connected to Spectrum. PEAK session reporting is active.";
-        Plugin.Log.LogInfo("Connected to Spectrum Game Mods. Waiting for PEAK session reporting.");
+        _pairingMessage = "Connected to Spectrum. PEAK session reporting and dashboard tests are active.";
+        Plugin.Log.LogInfo("Connected to Spectrum Game Mods. PEAK session reporting and test commands are active.");
         string? lastReportedSnapshot = null;
+        var nextPingAt = DateTime.UtcNow;
+        var receiveTask = ReceiveTextAsync(socket, TimeSpan.FromSeconds(45), cancellationToken);
 
+        // Keep one receive outstanding while the main loop sends snapshots,
+        // heartbeats and Unity-thread execution acknowledgements.
         while (socket.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
         {
             if (_sessionState.TryGetLatest(out var snapshot) && snapshot != null)
@@ -171,19 +193,87 @@ internal sealed class PeakConnectionClient : IDisposable
                 if (!String.Equals(payload, lastReportedSnapshot, StringComparison.Ordinal))
                 {
                     await SendTextAsync(socket, payload, cancellationToken);
-                    var ack = await ReceiveTextAsync(socket, TimeSpan.FromSeconds(10), cancellationToken);
-                    if (!ack.Contains("\"session.state.ack\""))
-                        throw new InvalidOperationException("Spectrum did not acknowledge the PEAK session snapshot.");
                     lastReportedSnapshot = payload;
                 }
             }
 
-            await SendTextAsync(socket, "{\"type\":\"session.ping\"}", cancellationToken);
-            var pong = await ReceiveTextAsync(socket, TimeSpan.FromSeconds(25), cancellationToken);
-            if (!pong.Contains("\"session.pong\""))
-                throw new InvalidOperationException("Spectrum session heartbeat was not acknowledged.");
+            while (_outgoingMessages.TryDequeue(out var outgoing))
+                await SendTextAsync(socket, outgoing, cancellationToken);
 
-            await Task.Delay(TimeSpan.FromSeconds(15), cancellationToken);
+            if (DateTime.UtcNow >= nextPingAt)
+            {
+                await SendTextAsync(socket, "{\"type\":\"session.ping\"}", cancellationToken);
+                nextPingAt = DateTime.UtcNow.AddSeconds(15);
+            }
+
+            if (receiveTask.IsCompleted)
+            {
+                var incoming = await receiveTask;
+                HandleServerMessage(incoming);
+                receiveTask = ReceiveTextAsync(socket, TimeSpan.FromSeconds(45), cancellationToken);
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100), cancellationToken);
+        }
+    }
+
+    private void HandleServerMessage(string json)
+    {
+        ServerMessage? message;
+        try { message = Deserialize<ServerMessage>(json); }
+        catch (Exception exception)
+        {
+            Plugin.Log.LogWarning("Ignored an unreadable PEAK server message: " + exception.GetBaseException().Message);
+            return;
+        }
+
+        if (message?.Type == "session.pong" || message?.Type == "session.state.ack" ||
+            message?.Type == "command.ack.received") return;
+
+        if (message?.Type != "game.command") return;
+        var commandId = message.CommandId ?? "";
+        var name = message.Name ?? "";
+        if (!System.Text.RegularExpressions.Regex.IsMatch(commandId, "^[a-f0-9-]{16,64}$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ||
+            name.Length == 0 || name.Length > 80) return;
+
+        if (_completedCommandAcks.TryGetValue(commandId, out var previousAck))
+        {
+            _outgoingMessages.Enqueue(previousAck);
+            return;
+        }
+
+        if (_seenCommandIds.TryAdd(commandId, 0))
+            _incomingCommands.Enqueue(new PeakGameCommand(commandId, name));
+    }
+
+    public bool TryDequeueCommand(out PeakGameCommand? command)
+    {
+        return _incomingCommands.TryDequeue(out command);
+    }
+
+    /// <summary>Queues an execution result to be sent by the WebSocket thread.</summary>
+    public void QueueCommandResult(string commandId, bool success, string message)
+    {
+        if (string.IsNullOrWhiteSpace(commandId)) return;
+        var safeMessage = (message ?? "").Replace("\r", " ").Replace("\n", " ");
+        if (safeMessage.Length > 300) safeMessage = safeMessage.Substring(0, 300);
+        var ack = Serialize(new CommandAckMessage
+        {
+            Type = "command.ack",
+            CommandId = commandId,
+            Success = success,
+            Message = safeMessage
+        });
+        _completedCommandAcks[commandId] = ack;
+        _outgoingMessages.Enqueue(ack);
+        _commandHistory.Enqueue(commandId);
+        while (_commandHistory.Count > 100 && _commandHistory.TryDequeue(out var oldId))
+        {
+            if (!String.Equals(oldId, commandId, StringComparison.Ordinal))
+            {
+                _completedCommandAcks.TryRemove(oldId, out _);
+                _seenCommandIds.TryRemove(oldId, out _);
+            }
         }
     }
 
@@ -228,6 +318,23 @@ internal sealed class PeakConnectionClient : IDisposable
         using var stream = new MemoryStream();
         new DataContractJsonSerializer(typeof(T)).WriteObject(stream, value);
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    [DataContract]
+    private sealed class ServerMessage
+    {
+        [DataMember(Name = "type")] public string? Type { get; set; }
+        [DataMember(Name = "command_id")] public string? CommandId { get; set; }
+        [DataMember(Name = "name")] public string? Name { get; set; }
+    }
+
+    [DataContract]
+    private sealed class CommandAckMessage
+    {
+        [DataMember(Name = "type")] public string? Type { get; set; }
+        [DataMember(Name = "command_id")] public string? CommandId { get; set; }
+        [DataMember(Name = "success")] public bool Success { get; set; }
+        [DataMember(Name = "message")] public string? Message { get; set; }
     }
 
     [DataContract]
