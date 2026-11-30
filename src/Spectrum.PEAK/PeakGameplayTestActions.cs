@@ -106,6 +106,8 @@ internal sealed class PeakGameplayTestActions
 
             if (!ReadStaticBool(photonType, "IsConnected") || !ReadStaticBool(photonType, "InRoom"))
                 return FailSpawn("Join an online PEAK lobby before testing item spawning.", out message);
+            if (!ReadStaticBool(photonType, "IsMasterClient"))
+                return FailSpawn("This local gameplay test is host-only while broader multiplayer support is on hold.", out message);
 
             var characterType = ResolveType("Character");
             var localCharacter = characterType?.GetField("localCharacter", StaticFlags)?.GetValue(null) as Component;
