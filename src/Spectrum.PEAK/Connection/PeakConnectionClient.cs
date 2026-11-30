@@ -17,11 +17,15 @@ internal sealed class PeakGameCommand
 {
     public string CommandId { get; }
     public string Name { get; }
+    public string TargetBroadcasterUserId { get; }
+    public int TargetActorId { get; }
 
-    public PeakGameCommand(string commandId, string name)
+    public PeakGameCommand(string commandId, string name, string targetBroadcasterUserId, int targetActorId)
     {
         CommandId = commandId;
         Name = name;
+        TargetBroadcasterUserId = targetBroadcasterUserId;
+        TargetActorId = targetActorId;
     }
 }
 
@@ -233,8 +237,16 @@ internal sealed class PeakConnectionClient : IDisposable
         if (message?.Type != "game.command") return;
         var commandId = message.CommandId ?? "";
         var name = message.Name ?? "";
+        var targetBroadcasterId = message.TargetBroadcasterUserId ?? "";
+        var targetActorId = message.TargetActorId;
         if (!System.Text.RegularExpressions.Regex.IsMatch(commandId, "^[a-f0-9-]{16,64}$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ||
-            name.Length == 0 || name.Length > 80) return;
+            name.Length == 0 || name.Length > 80 ||
+            !String.Equals(targetBroadcasterId, _broadcasterId.Value, StringComparison.Ordinal) ||
+            targetActorId <= 0)
+        {
+            Plugin.Log.LogWarning("Rejected PEAK command with missing or mismatched Twitch-channel/player target identity.");
+            return;
+        }
 
         if (_completedCommandAcks.TryGetValue(commandId, out var previousAck))
         {
@@ -243,7 +255,7 @@ internal sealed class PeakConnectionClient : IDisposable
         }
 
         if (_seenCommandIds.TryAdd(commandId, 0))
-            _incomingCommands.Enqueue(new PeakGameCommand(commandId, name));
+            _incomingCommands.Enqueue(new PeakGameCommand(commandId, name, targetBroadcasterId, targetActorId));
     }
 
     public bool TryDequeueCommand(out PeakGameCommand? command)
@@ -326,6 +338,8 @@ internal sealed class PeakConnectionClient : IDisposable
         [DataMember(Name = "type")] public string? Type { get; set; }
         [DataMember(Name = "command_id")] public string? CommandId { get; set; }
         [DataMember(Name = "name")] public string? Name { get; set; }
+        [DataMember(Name = "target_broadcaster_user_id")] public string? TargetBroadcasterUserId { get; set; }
+        [DataMember(Name = "target_actor_id")] public int TargetActorId { get; set; }
     }
 
     [DataContract]
