@@ -84,18 +84,24 @@ internal sealed class PeakGameplayTestActions
             report.AppendLine("Inspection only: no items were spawned automatically.");
             report.AppendLine(new string('=', 76));
 
+            var applyDefaultExclusions = Plugin.Settings.DefaultExclusionsVersion.Value < 1;
             foreach (DictionaryEntry entry in lookup)
             {
                 var record = InspectEntry(entry);
                 if (record == null) continue;
-                if (!Plugin.Settings.DefaultExclusionsSeeded.Value && IsDefaultExcluded(record))
+                if (applyDefaultExclusions && IsDefaultExcluded(record))
                     _blocked.Add(record.Key);
                 record.IsBlocked = _blocked.Contains(record.Key);
                 _items.Add(record);
             }
 
             Plugin.Settings.BlockedItemIds.Value = String.Join(";", _blocked.OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
-            Plugin.Settings.DefaultExclusionsSeeded.Value = true;
+            if (applyDefaultExclusions)
+            {
+                Plugin.Settings.DefaultExclusionsVersion.Value = 1;
+                Plugin.Settings.DefaultExclusionsSeeded.Value = true;
+                Plugin.Log.LogInfo("Applied default PEAK item exclusions v1 (Climbing Chalk, chess pieces, Scout's Honor, and Warp Basketball).");
+            }
             Plugin.Settings.Save();
             _items.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
             report.AppendLine("SUMMARY");
@@ -259,7 +265,10 @@ internal sealed class PeakGameplayTestActions
     private static bool IsDefaultExcluded(CatalogueItem item)
     {
         var identity = (item.Key + " " + item.Name + " " + item.ItemId).Replace("_", "").Replace(" ", "").ToLowerInvariant();
-        return identity.Contains("climbingchalk") || identity.Contains("chess");
+        return identity.Contains("climbingchalk") ||
+            identity.Contains("chess") ||
+            identity.Contains("scoutshonor") ||
+            identity.Contains("warpsketball");
     }
 
     public void ToggleSelectedBlock()
