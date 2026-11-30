@@ -126,7 +126,7 @@ internal sealed class PeakGameplayTestActions
             }
             if (applyHardExclusions)
             {
-                Plugin.Settings.DefaultExclusionsVersion.Value = 3;
+                Plugin.Settings.DefaultExclusionsVersion.Value = 4;
                 Plugin.Log.LogInfo("Applied hard PEAK summon exclusions v4 (Passport and all chess pieces: King, Queen, Knight, Rook, Bishop, and Pawn; also detects ChessStabilizer prefabs).");
             }
             Plugin.Settings.Save();
