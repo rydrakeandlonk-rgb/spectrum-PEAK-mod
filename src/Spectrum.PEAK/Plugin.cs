@@ -17,7 +17,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "rydrake.spectrum.peak";
     public const string PluginName = "Spectrum PEAK";
-    public const string PluginVersion = "0.7.0";
+    public const string PluginVersion = "0.8.0";
 
     internal static SpectrumLog Log { get; private set; } = null!;
     internal static PluginSettings Settings { get; private set; } = null!;
@@ -55,6 +55,7 @@ public sealed class Plugin : BaseUnityPlugin
         _liveConsole.Initialize(Log, Settings);
 
         Log.LogInfo("In-game live console ready. Press " + Settings.ConsoleToggleKey.Value + " to open it.");
+        Log.LogInfo("Manual test controls are available in the F10 console; they do not require Twitch redemptions.");
     }
 
     private void Update()
