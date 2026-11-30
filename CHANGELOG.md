@@ -1,3 +1,9 @@
+## 0.18.0
+- Permanently exclude all six chess-piece identities (King, Queen, Knight, Rook, Bishop, and Pawn) from random Twitch summons and manual item selection.
+- Detect chess-piece prefabs through the ChessStabilizer component as well as exact catalogue/prefab identity aliases, avoiding false matches against Green Kingberry.
+- Migrate existing installations to hard-exclusion rules v4 without resetting user-managed block settings.
+- Package as a test-only 0.18.0 build pending in-game verification.
+
 ## 0.17.0
 - Add a Twitch-redemption-only 1-in-1,000 Scoutmaster summon; the rare result replaces the normal random item so one redemption creates one summon.
 - Spawn the Scoutmaster through PEAK's networked character prefab path, using room-object authority on the Master Client and a player-owned network object for a paired client.
