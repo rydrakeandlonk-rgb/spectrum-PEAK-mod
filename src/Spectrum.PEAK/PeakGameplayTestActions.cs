@@ -502,7 +502,7 @@ internal sealed class PeakGameplayTestActions
 
             var transform = localCharacter.transform;
             var position = transform.position + Vector3.up * 2f;
-            var spawned = instantiate.Invoke(null, new object?[] { "0_Items/" + itemName, position, Quaternion.identity, (byte)0, null });
+            var spawned = instantiate.Invoke(null, new object?[] { "0_Items/" + itemName, position, Quaternion.identity, (byte)0, null }) as GameObject;
             if (spawned == null) return FailSpawn("PhotonNetwork.Instantiate returned no object for " + itemName + ".", out message);
             LogRuntimePhysics(spawned, itemName);
             message = "Spawned item into the world: " + itemName + ".";
