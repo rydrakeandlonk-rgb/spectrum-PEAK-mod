@@ -17,7 +17,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "rydrake.spectrum.peak";
     public const string PluginName = "Spectrum PEAK";
-    public const string PluginVersion = "0.8.0";
+    public const string PluginVersion = "0.9.0";
 
     internal static SpectrumLog Log { get; private set; } = null!;
     internal static PluginSettings Settings { get; private set; } = null!;
@@ -64,6 +64,7 @@ public sealed class Plugin : BaseUnityPlugin
         _nextSessionPoll = Time.unscaledTime + 1f;
         _sessionObserver?.Poll();
         _gameApiInspector?.Poll();
+        _liveConsole?.EnsureCatalogueLoaded();
     }
 
     private void OnDestroy()
