@@ -318,8 +318,12 @@ internal sealed class PeakGameplayTestActions
                 return FailSleep("The item catalogue is unavailable: " + CatalogueStatus, out message);
 
             var napBerry = _items.FirstOrDefault(item =>
-                item.HasPrefab &&
-                item.Name.Replace(" ", "").Replace("_", "").IndexOf("napberry", StringComparison.OrdinalIgnoreCase) >= 0);
+            {
+                var normalizedName = item.Name.Replace(" ", "").Replace("_", "");
+                return item.HasPrefab &&
+                    normalizedName.IndexOf("nap", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    normalizedName.IndexOf("berry", StringComparison.OrdinalIgnoreCase) >= 0;
+            });
             if (napBerry == null)
                 return FailSleep("A Nap Berry prefab was not found in the PEAK item database.", out message);
 
@@ -382,7 +386,7 @@ internal sealed class PeakGameplayTestActions
             }
 
             ((MonoBehaviour)itemComponent).StartCoroutine(routine);
-            message = "Triggered vanilla Nap Berry consumption for the local player.";
+            message = "Triggered vanilla Nap Berry consumption using " + napBerry.Name + " for the local player.";
             Plugin.Log.LogInfo(message);
             return true;
         }
