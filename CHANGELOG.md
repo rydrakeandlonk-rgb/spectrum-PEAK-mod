@@ -1,3 +1,9 @@
+## 0.8.0
+- Add manual in-game test actions to refresh the dynamic vanilla item catalogue and spawn a random eligible vanilla item in front of the local character.
+- Validate item eligibility with PEAK's own `Item.IsValidToSpawn()` method and require the corresponding `0_Items/` Resources prefab.
+- Add a host-only test action that invokes PEAK's vanilla Scoutmaster target method for the agreed 120-second duration.
+- Expose catalogue refresh, random item spawn, and Scoutmaster test controls in the F10 console. These are local development tests and do not yet process Twitch redemptions.
+
 ## 0.7.0
 - Add a dedicated Spectrum PEAK session log under `BepInEx/plugins/SpectrumPEAKMod/Logs`, separate from the general BepInEx log.
 - Mirror plugin messages to BepInEx, the dedicated file, and a bounded in-memory buffer.
