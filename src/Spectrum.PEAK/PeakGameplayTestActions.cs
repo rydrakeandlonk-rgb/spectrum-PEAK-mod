@@ -20,7 +20,6 @@ internal sealed class PeakGameplayTestActions
     private readonly List<CatalogueItem> _items = new List<CatalogueItem>();
     private readonly HashSet<string> _blocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private int _selectedIndex = -1;
-    private bool _loaded;
 
     internal sealed class CatalogueItem
     {
@@ -139,7 +138,6 @@ internal sealed class PeakGameplayTestActions
                     " name=" + item.Name + " validity=" + item.SpawnValidity +
                     " prefab=" + item.PrefabStatus + " tags=" + item.Tags +
                     (item.Error.Length > 0 ? " error=" + item.Error : ""));
-            _loaded = true;
             return true;
         }
         catch (Exception exception)
