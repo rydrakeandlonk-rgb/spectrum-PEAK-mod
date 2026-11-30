@@ -1,3 +1,9 @@
+## 0.13.0
+- Spawn local gameplay test items 1.75 metres in front of the local player and slightly above ground level.
+- Add dedicated F10 test buttons for Random Item, Scoutmaster, and Nap Berry so all three gameplay actions can be checked in single-player.
+- Keep dashboard command support available for follow-up testing against the paired game session.
+- Prepare the project for complete versioned Vortex/manual install packages.
+
 ## 0.11.0
 - Add Scout's Honor and Warp Basketball (Warpsketball) to the default random-spawn exclusions.
 - Apply default-exclusion updates to existing installations through a separate versioned migration without resetting user-managed block settings.
