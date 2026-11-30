@@ -30,13 +30,22 @@ jobs:
       - name: Build
         run: dotnet build Spectrum.PEAK.slnx --configuration Release --no-restore
 
-      - name: List build outputs
-        run: find artifacts -type f -name 'Spectrum.PEAK.dll' -print
+      - name: Prepare install package
+        shell: bash
+        run: |
+          DLL_PATH="$(find artifacts/bin -type f -name 'Spectrum.PEAK.dll' -print -quit)"
+          if [ -z "$DLL_PATH" ]; then
+            echo "Spectrum.PEAK.dll was not produced by the build."
+            exit 1
+          fi
+          mkdir -p artifacts/package/SpectrumPEAKMod
+          cp "$DLL_PATH" artifacts/package/SpectrumPEAKMod/Spectrum.PEAK.dll
+          find artifacts/package -type f -print
 
-      - name: Upload plugin assembly
+      - name: Upload install package
         uses: actions/upload-artifact@v4
         with:
-          name: Spectrum.PEAK-${{ github.sha }}
-          path: artifacts/bin/**/Spectrum.PEAK.dll
+          name: SpectrumPEAKMod-${{ github.sha }}
+          path: artifacts/package/**
           if-no-files-found: error
           retention-days: 14
