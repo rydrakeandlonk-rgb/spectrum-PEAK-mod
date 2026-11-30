@@ -97,7 +97,7 @@ internal sealed class PeakGameplayTestActions
             var exclusionVersion = Plugin.Settings.DefaultExclusionsVersion.Value;
             var applyInitialExclusions = exclusionVersion < 1;
             var applyScoutmastersSoulExclusion = exclusionVersion < 2;
-            var applyHardExclusions = exclusionVersion < 3;
+            var applyHardExclusions = exclusionVersion < 4;
             foreach (DictionaryEntry entry in lookup)
             {
                 var record = InspectEntry(entry);
@@ -127,7 +127,7 @@ internal sealed class PeakGameplayTestActions
             if (applyHardExclusions)
             {
                 Plugin.Settings.DefaultExclusionsVersion.Value = 3;
-                Plugin.Log.LogInfo("Applied hard PEAK summon exclusions v3 (Passport and all chess-related items).");
+                Plugin.Log.LogInfo("Applied hard PEAK summon exclusions v4 (Passport and all chess pieces: King, Queen, Knight, Rook, Bishop, and Pawn; also detects ChessStabilizer prefabs).");
             }
             Plugin.Settings.Save();
             _items.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
@@ -341,11 +341,48 @@ internal sealed class PeakGameplayTestActions
     private static bool IsHardExcludedName(string value)
     {
         var identity = (value ?? "").Replace("_", "").Replace(" ", "").Replace("'", "").ToLowerInvariant();
-        return identity.Contains("passport") || identity.Contains("chess");
+        if (identity.Contains("passport") || identity.Contains("chess")) return true;
+
+        // Match complete catalogue/prefab identities and explicit chess-piece aliases.
+        // Do not use a loose "king" substring: Green Kingberry is an ordinary berry
+        // whose pocket label can be misleading, not a chess-piece catalogue identity.
+        string[] chessPieceNames =
+        {
+            "king", "queen", "knight", "rook", "bishop", "pawn",
+            "kingpiece", "queenpiece", "knightpiece", "rookpiece", "bishoppiece", "pawnpiece",
+            "chessking", "chessqueen", "chessknight", "chessrook", "chessbishop", "chesspawn"
+        };
+        return chessPieceNames.Contains(identity, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static bool HasChessStabilizer(CatalogueItem item)
+    {
+        try
+        {
+            return HasChessStabilizer(item.Prefab) ||
+                (item.Definition != null && HasChessStabilizer(item.Definition.gameObject));
+        }
+        catch { return false; }
+    }
+
+    private static bool HasChessStabilizer(GameObject? target)
+    {
+        if (target == null) return false;
+        try
+        {
+            return target.GetComponentsInChildren<Component>(true)
+                .Any(component => component != null &&
+                    String.Equals(component.GetType().Name, "ChessStabilizer", StringComparison.Ordinal));
+        }
+        catch { return false; }
     }
 
     private static bool IsHardExcluded(CatalogueItem item) =>
-        IsHardExcludedName(NormalizeIdentity(item));
+        IsHardExcludedName(item.Key) ||
+        IsHardExcludedName(item.Name) ||
+        IsHardExcludedName(item.ItemId) ||
+        (item.Prefab != null && IsHardExcludedName(item.Prefab.name)) ||
+        HasChessStabilizer(item);
 
     private static bool IsDefaultExcluded(CatalogueItem item)
     {
