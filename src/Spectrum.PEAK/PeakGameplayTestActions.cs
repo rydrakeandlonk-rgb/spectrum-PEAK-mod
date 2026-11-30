@@ -94,10 +94,13 @@ internal sealed class PeakGameplayTestActions
                 var record = InspectEntry(entry);
                 if (record == null) continue;
                 ApplyDefaultExclusion(record);
+                if (record.IsBlocked) _blocked.Add(record.Key);
                 record.IsBlocked = _blocked.Contains(record.Key);
                 _items.Add(record);
             }
 
+            Plugin.Settings.BlockedItemIds.Value = String.Join(";", _blocked.OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
+            Plugin.Settings.Save();
             _items.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
             report.AppendLine("SUMMARY");
             report.AppendLine("Database entries: " + lookup.Count);
