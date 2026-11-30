@@ -17,7 +17,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "rydrake.spectrum.peak";
     public const string PluginName = "Spectrum PEAK";
-    public const string PluginVersion = "0.18.0";
+    public const string PluginVersion = "0.19.0";
 
     internal static SpectrumLog Log { get; private set; } = null!;
     internal static PluginSettings Settings { get; private set; } = null!;
