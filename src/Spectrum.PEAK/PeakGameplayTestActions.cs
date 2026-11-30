@@ -296,6 +296,114 @@ internal sealed class PeakGameplayTestActions
         return TrySpawnItem(eligible[UnityEngine.Random.Range(0, eligible.Count)].Name, out message);
     }
 
+
+    /// <summary>
+    /// Runs the vanilla Nap Berry consumption path on the local player. The real
+    /// networked item is instantiated, assigned to the local character, and its
+    /// ConsumeDelayed coroutine invokes the prefab's normal OnConsumed actions.
+    /// </summary>
+    public bool TryApplyNapBerrySleep(out string message)
+    {
+        GameObject? spawnedObject = null;
+        try
+        {
+            var photonType = ResolveType("Photon.Pun.PhotonNetwork");
+            if (photonType == null) return FailSleep("PhotonNetwork type is not loaded.", out message);
+            if (!ReadStaticBool(photonType, "IsConnected") || !ReadStaticBool(photonType, "InRoom"))
+                return FailSleep("Join an online PEAK lobby before testing the sleep effect.", out message);
+            if (!ReadStaticBool(photonType, "IsMasterClient"))
+                return FailSleep("The local gameplay test is host-only while broader multiplayer support is on hold.", out message);
+
+            if (_items.Count == 0 && !RefreshItemCatalogue())
+                return FailSleep("The item catalogue is unavailable: " + CatalogueStatus, out message);
+
+            var napBerry = _items.FirstOrDefault(item =>
+                item.HasPrefab &&
+                item.Name.Replace(" ", "").Replace("_", "").IndexOf("napberry", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (napBerry == null)
+                return FailSleep("A Nap Berry prefab was not found in the PEAK item database.", out message);
+
+            var characterType = ResolveType("Character");
+            var localCharacter = characterType?.GetField("localCharacter", StaticFlags)?.GetValue(null) as Component;
+            if (localCharacter == null)
+                return FailSleep("Local PEAK character is not available yet.", out message);
+
+            var instantiate = photonType.GetMethods(StaticFlags).FirstOrDefault(method =>
+            {
+                if (method.Name != "Instantiate") return false;
+                var parameters = method.GetParameters();
+                return parameters.Length == 5 && parameters[0].ParameterType == typeof(string) &&
+                    parameters[1].ParameterType == typeof(Vector3) && parameters[2].ParameterType == typeof(Quaternion) &&
+                    parameters[3].ParameterType == typeof(byte) && parameters[4].ParameterType == typeof(object[]);
+            });
+            if (instantiate == null)
+                return FailSleep("Expected PhotonNetwork.Instantiate overload was not found.", out message);
+
+            var spawnPosition = localCharacter.transform.position + Vector3.up * 1.5f;
+            spawnedObject = instantiate.Invoke(null, new object?[] {
+                "0_Items/" + napBerry.Name, spawnPosition, Quaternion.identity, (byte)0, null
+            }) as GameObject;
+            if (spawnedObject == null)
+                return FailSleep("PhotonNetwork.Instantiate returned no Nap Berry object.", out message);
+
+            var itemType = ResolveType("Item");
+            var itemComponent = itemType != null ? spawnedObject.GetComponent(itemType) as Component : null;
+            if (itemComponent == null)
+                return FailSleep("The spawned Nap Berry does not contain the vanilla Item component.", out message);
+
+            var holderProperty = itemType!.GetProperty("holderCharacter", InstanceFlags);
+            if (holderProperty?.CanWrite != true)
+                return FailSleep("The vanilla Item.holderCharacter property was not found.", out message);
+            holderProperty.SetValue(itemComponent, localCharacter);
+
+            var consumeMethod = itemType.GetMethods(InstanceFlags).FirstOrDefault(method =>
+            {
+                if (method.Name != "ConsumeDelayed") return false;
+                var parameters = method.GetParameters();
+                return parameters.Length == 1 && parameters[0].ParameterType == typeof(bool);
+            });
+            if (consumeMethod == null)
+                return FailSleep("The vanilla Item.ConsumeDelayed(Boolean) method was not found.", out message);
+
+            var routine = consumeMethod.Invoke(itemComponent, new object?[] { false }) as IEnumerator;
+            if (routine == null)
+                return FailSleep("The vanilla Nap Berry consumption routine could not be created.", out message);
+
+            ((MonoBehaviour)itemComponent).StartCoroutine(routine);
+            message = "Triggered vanilla Nap Berry consumption for the local player.";
+            Plugin.Log.LogInfo(message);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            if (spawnedObject != null) TryDestroyNetworkObject(spawnedObject);
+            return FailSleep(exception.GetType().Name + ": " + exception.GetBaseException().Message, out message);
+        }
+    }
+
+    private static void TryDestroyNetworkObject(GameObject target)
+    {
+        try
+        {
+            var photonType = ResolveType("Photon.Pun.PhotonNetwork");
+            var destroy = photonType?.GetMethods(StaticFlags).FirstOrDefault(method =>
+            {
+                if (method.Name != "Destroy") return false;
+                var parameters = method.GetParameters();
+                return parameters.Length == 1 && parameters[0].ParameterType.IsAssignableFrom(typeof(GameObject));
+            });
+            destroy?.Invoke(null, new object?[] { target });
+        }
+        catch { }
+    }
+
+    private static bool FailSleep(string reason, out string message)
+    {
+        message = "Sleep test failed: " + reason;
+        Plugin.Log.LogWarning(message);
+        return false;
+    }
+
     private static bool TrySpawnItem(string itemName, out string message)
     {
         try
@@ -322,7 +430,7 @@ internal sealed class PeakGameplayTestActions
             if (instantiate == null) return FailSpawn("Expected PhotonNetwork.Instantiate overload was not found.", out message);
 
             var transform = localCharacter.transform;
-            var position = transform.position + transform.forward * 2.25f + Vector3.up * 1.25f;
+            var position = transform.position + Vector3.up * 2f;
             var spawned = instantiate.Invoke(null, new object?[] { "0_Items/" + itemName, position, Quaternion.identity, (byte)0, null });
             if (spawned == null) return FailSpawn("PhotonNetwork.Instantiate returned no object for " + itemName + ".", out message);
             message = "Spawned item into the world: " + itemName + ".";
