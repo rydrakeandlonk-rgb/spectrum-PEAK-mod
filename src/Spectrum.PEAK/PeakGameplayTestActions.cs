@@ -18,6 +18,15 @@ internal sealed class PeakGameplayTestActions
     private const BindingFlags StaticFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy;
     private const BindingFlags InstanceFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
     private readonly List<CatalogueItem> _items = new List<CatalogueItem>();
+    private readonly List<PendingScoutmasterTarget> _pendingScoutmasterTargets = new List<PendingScoutmasterTarget>();
+
+    private sealed class PendingScoutmasterTarget
+    {
+        public GameObject SpawnedObject = null!;
+        public Component TargetCharacter = null!;
+        public int TargetActorId;
+        public float ExpiresAt;
+    }
     private readonly HashSet<string> _blocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private int _selectedIndex = -1;
 
@@ -397,6 +406,143 @@ internal sealed class PeakGameplayTestActions
         return TrySpawnItem(eligible[UnityEngine.Random.Range(0, eligible.Count)].Name, targetActorId, out message);
     }
 
+
+    /// <summary>Rolls the Twitch-only rare summon, preserving exactly one outcome per redemption.</summary>
+    public bool TrySpawnRandomRedemption(int targetActorId, out string message)
+    {
+        var rareRoll = UnityEngine.Random.Range(0, 1000);
+        Plugin.Log.LogInfo("PEAK Twitch summon roll: 1-in-1000 Scoutmaster chance | roll=" + (rareRoll + 1) +
+            " | target_actor=" + targetActorId + ".");
+        if (rareRoll == 0)
+        {
+            Plugin.Log.LogInfo("PEAK rare summon triggered: Scoutmaster replaces the normal random item.");
+            return TrySpawnScoutmasterForRedemption(targetActorId, out message);
+        }
+
+        return TrySpawnRandomItem(targetActorId, out message);
+    }
+
+    private bool TrySpawnScoutmasterForRedemption(int targetActorId, out string message)
+    {
+        try
+        {
+            if (!TryResolveLocalTargetCharacter(targetActorId, out var targetCharacter, out var targetError))
+                return FailScoutmaster(targetError, out message);
+
+            var photonType = ResolveType("Photon.Pun.PhotonNetwork");
+            if (photonType == null)
+                return FailScoutmaster("PhotonNetwork type is not loaded.", out message);
+
+            var isMaster = ReadStaticBool(photonType, "IsMasterClient");
+            var methodName = isMaster ? "InstantiateRoomObject" : "Instantiate";
+            var instantiate = photonType.GetMethods(StaticFlags).FirstOrDefault(method =>
+            {
+                if (method.Name != methodName) return false;
+                var parameters = method.GetParameters();
+                return parameters.Length == 5 &&
+                    parameters[0].ParameterType == typeof(string) &&
+                    parameters[1].ParameterType == typeof(Vector3) &&
+                    parameters[2].ParameterType == typeof(Quaternion) &&
+                    parameters[3].ParameterType == typeof(byte) &&
+                    parameters[4].ParameterType == typeof(object[]);
+            });
+            if (instantiate == null)
+                return FailScoutmaster("PhotonNetwork." + methodName + " Scoutmaster spawn overload was not found.", out message);
+
+            var forward = Vector3.ProjectOnPlane(GetPlayerLookDirection(targetCharacter!), Vector3.up).normalized;
+            if (forward.sqrMagnitude < 0.001f)
+                return FailScoutmaster("The target player's facing direction is unavailable.", out message);
+
+            var position = targetCharacter!.transform.position + forward * 18f + Vector3.up * 2f;
+            var rotation = Quaternion.LookRotation(forward, Vector3.up);
+            var spawned = instantiate.Invoke(null, new object?[] {
+                "Character_Scoutmaster", position, rotation, (byte)0, null
+            }) as GameObject;
+            if (spawned == null)
+                return FailScoutmaster("PhotonNetwork." + methodName + " returned no Scoutmaster object.", out message);
+
+            var characterType = ResolveType("Character");
+            var spawnedCharacter = characterType != null
+                ? spawned.GetComponentInChildren(characterType, true) as Component
+                : null;
+            if (spawnedCharacter == null)
+            {
+                TryDestroyNetworkObject(spawned);
+                return FailScoutmaster("The spawned Scoutmaster prefab did not contain a Character component.", out message);
+            }
+
+            _pendingScoutmasterTargets.Add(new PendingScoutmasterTarget
+            {
+                SpawnedObject = spawned,
+                TargetCharacter = targetCharacter,
+                TargetActorId = targetActorId,
+                ExpiresAt = Time.unscaledTime + 8f
+            });
+
+            message = "Scoutmaster spawned for paired player actor " + targetActorId + "; assigning its target.";
+            Plugin.Log.LogInfo("PEAK Scoutmaster spawn confirmed: target_actor=" + targetActorId +
+                ", network_method=" + methodName + ", requested_position=" + position +
+                ", requested_rotation=" + rotation.eulerAngles + ".");
+            return true;
+        }
+        catch (Exception exception)
+        {
+            return FailScoutmaster(exception.GetBaseException().GetType().Name + ": " +
+                exception.GetBaseException().Message, out message);
+        }
+    }
+
+    /// <summary>Completes Scoutmaster target assignment after Unity has run the prefab's Start lifecycle.</summary>
+    public void ProcessPendingScoutmasterTargets()
+    {
+        for (var index = _pendingScoutmasterTargets.Count - 1; index >= 0; index--)
+        {
+            var pending = _pendingScoutmasterTargets[index];
+            if (pending.SpawnedObject == null || pending.TargetCharacter == null)
+            {
+                Plugin.Log.LogWarning("PEAK Scoutmaster target assignment cancelled because the spawned object or target player disappeared. target_actor=" + pending.TargetActorId + ".");
+                _pendingScoutmasterTargets.RemoveAt(index);
+                continue;
+            }
+
+            var scoutmasterType = ResolveType("Scoutmaster");
+            var scoutmaster = scoutmasterType != null
+                ? pending.SpawnedObject.GetComponentInChildren(scoutmasterType, true) as Component
+                : null;
+            if (scoutmaster != null)
+            {
+                var viewField = scoutmasterType!.GetField("view", InstanceFlags);
+                if (viewField?.GetValue(scoutmaster) != null)
+                {
+                    var setTarget = scoutmasterType.GetMethods(InstanceFlags).FirstOrDefault(method =>
+                    {
+                        if (method.Name != "SetCurrentTarget") return false;
+                        var parameters = method.GetParameters();
+                        return parameters.Length == 2 &&
+                            parameters[0].ParameterType.Name == "Character" &&
+                            parameters[1].ParameterType == typeof(float);
+                    });
+                    if (setTarget == null)
+                    {
+                        Plugin.Log.LogWarning("Spawned PEAK Scoutmaster has no SetCurrentTarget(Character, Single) method.");
+                        _pendingScoutmasterTargets.RemoveAt(index);
+                        continue;
+                    }
+
+                    setTarget.Invoke(scoutmaster, new object?[] { pending.TargetCharacter, 120f });
+                    Plugin.Log.LogInfo("PEAK rare Scoutmaster target assigned: target_actor=" + pending.TargetActorId + ", forced_seconds=120.");
+                    _pendingScoutmasterTargets.RemoveAt(index);
+                    continue;
+                }
+            }
+
+            if (Time.unscaledTime >= pending.ExpiresAt)
+            {
+                Plugin.Log.LogWarning("PEAK Scoutmaster spawned, but its target could not be assigned before timeout. target_actor=" + pending.TargetActorId + ".");
+                _pendingScoutmasterTargets.RemoveAt(index);
+            }
+        }
+    }
 
     /// <summary>
     /// Runs the vanilla Nap Berry consumption path on the local player. The real
