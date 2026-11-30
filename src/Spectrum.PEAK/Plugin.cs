@@ -3,14 +3,15 @@ using BepInEx.Logging;
 using Spectrum.PEAK.Configuration;
 using Spectrum.PEAK.Connection;
 using Spectrum.PEAK.Diagnostics;
-using Spectrum.PEAK.Session;\nusing UnityEngine;
+using Spectrum.PEAK.Session;
+using UnityEngine;
 
 namespace Spectrum.PEAK;
 
 /// <summary>
 /// Entry point for the Spectrum PEAK BepInEx plugin.
-/// The networking layer receives snapshots through a thread-safe buffer;
-/// a verified PEAK main-thread adapter will publish those snapshots later.
+/// PEAK session data is sampled on Unity's main thread and handed to the
+/// background networking layer through a thread-safe buffer.
 /// </summary>
 [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
 public sealed class Plugin : BaseUnityPlugin
@@ -23,13 +24,16 @@ public sealed class Plugin : BaseUnityPlugin
     internal static PluginSettings Settings { get; private set; } = null!;
     internal static PeakSessionStateBuffer SessionState { get; private set; } = null!;
 
-    private PeakConnectionClient? _connection;\n    private PeakSessionObserver? _sessionObserver;\n    private float _nextSessionPoll;
+    private PeakConnectionClient? _connection;
+    private PeakSessionObserver? _sessionObserver;
+    private float _nextSessionPoll;
 
     private void Awake()
     {
         Log = Logger;
         Settings = new PluginSettings(Config);
-        SessionState = new PeakSessionStateBuffer();\n        _sessionObserver = new PeakSessionObserver(SessionState);
+        SessionState = new PeakSessionStateBuffer();
+        _sessionObserver = new PeakSessionObserver(SessionState);
 
         Log.LogInfo($"{PluginName} {PluginVersion} loaded.");
         PluginDiagnostics.LogStartup(Log, Settings);
@@ -42,7 +46,14 @@ public sealed class Plugin : BaseUnityPlugin
         _connection.Start();
     }
 
-    private void Update()\n    {\n        if (Time.unscaledTime < _nextSessionPoll) return;\n        _nextSessionPoll = Time.unscaledTime + 1f;\n        _sessionObserver?.Poll();\n    }\n\n    private void OnDestroy()
+    private void Update()
+    {
+        if (Time.unscaledTime < _nextSessionPoll) return;
+        _nextSessionPoll = Time.unscaledTime + 1f;
+        _sessionObserver?.Poll();
+    }
+
+    private void OnDestroy()
     {
         _connection?.Dispose();
         Log.LogInfo($"{PluginName} shutting down.");
