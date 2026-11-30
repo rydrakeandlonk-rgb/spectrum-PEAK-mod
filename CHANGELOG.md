@@ -1,3 +1,44 @@
+## 0.13.0
+- Spawn local gameplay test items 1.75 metres in front of the local player and slightly above ground level.
+- Add dedicated F10 test buttons for Random Item, Scoutmaster, and Nap Berry so all three gameplay actions can be checked in single-player.
+- Keep dashboard command support available for follow-up testing against the paired game session.
+- Prepare the project for complete versioned Vortex/manual install packages.
+
+## 0.11.0
+- Add Scout's Honor and Warp Basketball (Warpsketball) to the default random-spawn exclusions.
+- Apply default-exclusion updates to existing installations through a separate versioned migration without resetting user-managed block settings.
+- Extend item catalogue reports with prefab Rigidbody configuration and physics/lifecycle method signatures.
+- Log the runtime Rigidbody state of each manually spawned test item to help diagnose items that remain suspended.
+
+## 0.10.0
+- Restore the in-game random eligible item test button in the F10 Item Manager.
+- Spawn random and manually selected test items directly above the local player so they fall onto or around the player.
+- Add a vanilla Nap Berry consumption test that applies the real prefab's OnConsumed actions to the local player.
+- Add authenticated dashboard command handling for random item, two-minute Scoutmaster, and Nap Berry sleep tests; commands execute on Unity's main thread and return acknowledgements.
+
+## 0.9.0
+- Generate a complete per-item PEAK catalogue report when ItemDatabase becomes available, including database key, item ID, spawn validity, Resources prefab status, tag/category members, component list, and spawn/lifecycle method signatures.
+- Export the report to `BepInEx/plugins/SpectrumPEAKMod/Logs/item-catalogue.txt` and mirror per-item inspection results into the dedicated mod log.
+- Add an F10 Item Manager with searchable catalogue entries, selected-item details, manual host-only spawn testing, and persistent block/unblock controls.
+- Persist blocked database keys in BepInEx configuration; seed exclusions for Climbing Chalk and chess-piece entries.
+- Keep manual spawn testing separate from random reward eligibility. No items are automatically spawned during startup inspection.
+- Random item selection now respects the persistent block list.
+
+## 0.8.0
+- Add manual in-game test actions to refresh the dynamic vanilla item catalogue and spawn a random eligible vanilla item in front of the local character.
+- Validate item eligibility with PEAK's own `Item.IsValidToSpawn()` method and require the corresponding `0_Items/` Resources prefab.
+- Add a host-only test action that invokes PEAK's vanilla Scoutmaster target method for the agreed 120-second duration.
+- Expose catalogue refresh, random item spawn, and Scoutmaster test controls in the F10 console. These are local development tests and do not yet process Twitch redemptions.
+
+## 0.7.0
+- Add a dedicated Spectrum PEAK session log under `BepInEx/plugins/SpectrumPEAKMod/Logs`, separate from the general BepInEx log.
+- Mirror plugin messages to BepInEx, the dedicated file, and a bounded in-memory buffer.
+- Rotate previous session logs and retain a limited history.
+- Add an in-game live log console, opened with F10 by default, with All, Warnings, and Errors filters and copy-log support.
+- Make the console hotkey configurable in the BepInEx configuration.
+- Improve ItemDatabase diagnostics so startup, type discovery, singleton resolution, lookup discovery, and final enumeration are individually visible.
+- Fix singleton discovery to inspect the ItemDatabase inheritance chain, including the Zorro.Core generic singleton base.
+
 ## 0.6.0
 - Add an F8 in-game Spectrum PEAK panel showing pairing status and the current device code.
 - Open the existing Control Center approval URL directly from PEAK; no log copying or manual code entry is needed.

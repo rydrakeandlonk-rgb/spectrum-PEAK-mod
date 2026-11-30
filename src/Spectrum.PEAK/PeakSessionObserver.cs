@@ -89,7 +89,7 @@ internal sealed class PeakSessionObserver
             LobbyId = String.IsNullOrWhiteSpace(lobbyId) ? null : lobbyId,
             RunActive = inRoom && ReadRunActive(),
             IsHost = inRoom && ReadBool(session, "IsHost"),
-            LocalActorId = inRoom ? ReadInt(session, "SeatNumber") : 0,
+            LocalActorId = inRoom ? ReadLocalPhotonActorId() : 0,
             GameVersion = UnityEngine.Application.version,
             ModVersion = Plugin.PluginVersion,
             Players = players
@@ -128,6 +128,14 @@ internal sealed class PeakSessionObserver
 
         players.Sort((left, right) => left.ActorId.CompareTo(right.ActorId));
         return players.ToArray();
+    }
+
+    private static int ReadLocalPhotonActorId()
+    {
+        var photonNetwork = ResolveType("Photon.Pun.PhotonNetwork");
+        if (photonNetwork == null) return 0;
+        var localPlayer = photonNetwork.GetProperty("LocalPlayer", StaticFlags)?.GetValue(null);
+        return localPlayer == null ? 0 : ReadInt(localPlayer, "ActorNumber");
     }
 
     private static bool ReadRunActive()
