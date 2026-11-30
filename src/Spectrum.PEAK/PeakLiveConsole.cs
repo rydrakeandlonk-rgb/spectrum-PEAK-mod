@@ -22,7 +22,7 @@ internal sealed class PeakLiveConsole : MonoBehaviour
     private GUIStyle? _normalStyle;
     private GUIStyle? _warningStyle;
     private GUIStyle? _errorStyle;
-    private string _actionStatus = "Ready. Local tests are host-only and do not require Twitch.";
+    private string _actionStatus = "Ready. Local single-player tests do not require Twitch.";
     private string _itemSearch = "";
     private const int WindowId = 731905;
 
@@ -80,8 +80,12 @@ internal sealed class PeakLiveConsole : MonoBehaviour
         GUILayout.Space(5f);
         GUILayout.Label("ITEM MANAGER");
         GUILayout.BeginHorizontal();
-        if (GUILayout.Button("Test Item Spawn", GUILayout.Width(135f)))
+        if (GUILayout.Button("Test Random Item", GUILayout.Width(135f)))
             _gameplayTests.TrySpawnRandomItem(out _actionStatus);
+        if (GUILayout.Button("Test Scoutmaster", GUILayout.Width(135f)))
+            _gameplayTests.TryCallScoutmasterForTwoMinutes(out _actionStatus);
+        if (GUILayout.Button("Test Nap Berry", GUILayout.Width(115f)))
+            _gameplayTests.TryApplyNapBerrySleep(out _actionStatus);
         if (GUILayout.Button("Refresh + export catalogue", GUILayout.Width(190f)))
         {
             _catalogueReady = _gameplayTests.RefreshItemCatalogue();
