@@ -14,6 +14,7 @@ internal sealed class PluginSettings
     public ConfigEntry<KeyCode> ConsoleToggleKey { get; }
     public ConfigEntry<string> HostToken { get; }
     public ConfigEntry<string> BroadcasterUserId { get; }
+    public ConfigEntry<string> BlockedItemIds { get; }
     private ConfigEntry<int> ConfigVersion { get; }
 
     public PluginSettings(ConfigFile config)
@@ -36,6 +37,12 @@ internal sealed class PluginSettings
             "BroadcasterUserId",
             "",
             "Twitch account ID associated with this paired PEAK installation.");
+
+        BlockedItemIds = config.Bind(
+            "Item Catalogue",
+            "BlockedItemIds",
+            "",
+            "Semicolon-separated PEAK item database keys excluded from random item rewards.");
 
         VerboseLogging = config.Bind(
             "Diagnostics",
