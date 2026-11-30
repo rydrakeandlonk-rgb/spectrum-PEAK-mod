@@ -1,0 +1,21 @@
+public enum RUNBASEDVALUETYPE
+{
+	NONE,
+	RopePlaced,
+	ScoutsResurrected,
+	FallDamageTaken,
+	PackagedFoodEaten,
+	TimesPassedOut,
+	LuggageOpened,
+	PermanentItemsPlaced,
+	FriendsHealedAmount,
+	MaxHeightReached,
+	MaxHeatTakenInMesa,
+	MaxColdTakenInAlpine,
+	MaxSporesTakenInRoots,
+	BitByZombie,
+	RangGloomBells,
+	ClownLuggageOpened,
+	HitByTraps,
+	ArrowsRemoved
+}

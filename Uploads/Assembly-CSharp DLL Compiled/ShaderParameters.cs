@@ -1,0 +1,9 @@
+using System;
+
+[Serializable]
+public class ShaderParameters
+{
+	public DayNightManager.ShaderParams parameter;
+
+	public float paramValue;
+}
