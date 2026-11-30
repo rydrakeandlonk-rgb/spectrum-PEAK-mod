@@ -494,6 +494,69 @@ internal sealed class PeakGameplayTestActions
         return spawnPosition;
     }
 
+    // Apply PEAK's own ground-item lifecycle after network instantiation. This
+    // enables gravity, makes the Rigidbody dynamic, restores colliders, and
+    // applies the game's normal ground-item scale instead of guessing at physics.
+    private static bool TrySetItemGroundState(GameObject spawned, string itemName, out string error)
+    {
+        error = "";
+        try
+        {
+            var itemType = ResolveType("Item");
+            var item = itemType != null ? spawned.GetComponent(itemType) as Component : null;
+            if (item == null)
+            {
+                error = "The spawned prefab does not contain PEAK's Item component.";
+                return false;
+            }
+
+            var stateType = ResolveType("ItemState");
+            if (stateType == null || !stateType.IsEnum)
+            {
+                error = "PEAK ItemState enum could not be resolved.";
+                return false;
+            }
+
+            var groundState = Enum.Parse(stateType, "Ground", ignoreCase: false);
+            var setState = itemType!.GetMethods(InstanceFlags).FirstOrDefault(method =>
+            {
+                if (method.Name != "SetState") return false;
+                var parameters = method.GetParameters();
+                return parameters.Length == 2 &&
+                    parameters[0].ParameterType == stateType &&
+                    parameters[1].ParameterType.Name == "Character";
+            });
+            if (setState == null)
+            {
+                error = "PEAK Item.SetState(ItemState, Character) was not found.";
+                return false;
+            }
+
+            setState.Invoke(item, new object?[] { groundState, null });
+            Plugin.Log.LogInfo("PEAK native Ground state applied: item=" + itemName + ".");
+            return true;
+        }
+        catch (Exception exception)
+        {
+            error = exception.GetBaseException().GetType().Name + ": " + exception.GetBaseException().Message;
+            return false;
+        }
+    }
+
+    private static Quaternion GetPlayerFacingRotation(Component targetCharacter, int targetActorId, string itemName)
+    {
+        var forward = Vector3.ProjectOnPlane(targetCharacter.transform.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.001f)
+            throw new InvalidOperationException("The target player's horizontal facing direction is unavailable.");
+
+        forward.Normalize();
+        var rotation = Quaternion.LookRotation(forward, Vector3.up);
+        Plugin.Log.LogInfo(
+            $"PEAK spawn rotation: item={itemName}, target_actor={targetActorId}, " +
+            $"player_forward={forward}, spawn_euler={rotation.eulerAngles}.");
+        return rotation;
+    }
+
     private static void TryDestroyNetworkObject(GameObject target)
     {
         try
@@ -536,13 +599,22 @@ internal sealed class PeakGameplayTestActions
             });
             if (instantiate == null) return FailSpawn("Expected PhotonNetwork.Instantiate overload was not found.", out message);
 
-            var transform = localCharacter.transform;
             var position = GetPlayerForwardSpawnPosition(localCharacter, targetActorId, itemName);
-            var spawned = instantiate.Invoke(null, new object?[] { "0_Items/" + itemName, position, Quaternion.identity, (byte)0, null }) as GameObject;
+            var rotation = GetPlayerFacingRotation(localCharacter, targetActorId, itemName);
+            var spawned = instantiate.Invoke(null, new object?[] { "0_Items/" + itemName, position, rotation, (byte)0, null }) as GameObject;
             if (spawned == null) return FailSpawn("PhotonNetwork.Instantiate returned no object for " + itemName + ".", out message);
-            Plugin.Log.LogInfo($"PEAK spawned object confirmed: item={itemName}, target_actor={targetActorId}, requested_position={position}, actual_position={spawned.transform.position}.");
+
+            if (!TrySetItemGroundState(spawned, itemName, out var groundStateError))
+            {
+                Plugin.Log.LogWarning("PEAK item spawned, but its native Ground state could not be applied: " + itemName + " | " + groundStateError);
+                LogRuntimePhysics(spawned, itemName);
+                message = "Spawned " + itemName + ", but PEAK Ground state could not be applied: " + groundStateError;
+                return false;
+            }
+
+            Plugin.Log.LogInfo($"PEAK spawned object confirmed: item={itemName}, target_actor={targetActorId}, requested_position={position}, requested_rotation={rotation.eulerAngles}, actual_position={spawned.transform.position}, actual_rotation={spawned.transform.rotation.eulerAngles}.");
             LogRuntimePhysics(spawned, itemName);
-            message = "Spawned item into the world: " + itemName + ".";
+            message = "Spawned item into the world: " + itemName + " (PEAK Ground state, player-facing rotation).";
             Plugin.Log.LogInfo(message);
             return true;
         }
