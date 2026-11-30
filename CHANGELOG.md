@@ -1,3 +1,11 @@
+## 0.9.0
+- Generate a complete per-item PEAK catalogue report when ItemDatabase becomes available, including database key, item ID, spawn validity, Resources prefab status, tag/category members, component list, and spawn/lifecycle method signatures.
+- Export the report to `BepInEx/plugins/SpectrumPEAKMod/Logs/item-catalogue.txt` and mirror per-item inspection results into the dedicated mod log.
+- Add an F10 Item Manager with searchable catalogue entries, selected-item details, manual host-only spawn testing, and persistent block/unblock controls.
+- Persist blocked database keys in BepInEx configuration; seed exclusions for Climbing Chalk and chess-piece entries.
+- Keep manual spawn testing separate from random reward eligibility. No items are automatically spawned during startup inspection.
+- Random item selection now respects the persistent block list.
+
 ## 0.8.0
 - Add manual in-game test actions to refresh the dynamic vanilla item catalogue and spawn a random eligible vanilla item in front of the local character.
 - Validate item eligibility with PEAK's own `Item.IsValidToSpawn()` method and require the corresponding `0_Items/` Resources prefab.
