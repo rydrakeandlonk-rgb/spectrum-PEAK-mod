@@ -28,7 +28,7 @@ The plugin has a successful buildable BepInEx entry point, Spectrum device pairi
 - [x] Initial plugin build succeeded.
 - [x] Connection and pairing protocol inspected against the current Game Mods Worker.
 - [x] Session-state schema checked against `PeakHostSession.normalizePeakSessionState`.
-- [ ] CI build for version 0.3.0 and artifact upload.
+- [ ] CI build for version 0.4.0 and artifact upload.
 - [ ] Pairing and connection tested inside PEAK.
 - [ ] Live session snapshot reported from PEAK.
 - [x] Lobby/player adapter implemented against verified game APIs.
