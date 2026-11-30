@@ -59,10 +59,6 @@ internal sealed class PeakGameplayTestActions
         foreach (var key in saved.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
             _blocked.Add(key.Trim());
 
-        // Seed the two exclusions explicitly requested. Match both the database key
-        // and internal prefab/name so all chess-piece variants are covered.
-        foreach (var item in _items)
-            ApplyDefaultExclusion(item);
     }
 
     public bool RefreshItemCatalogue()
