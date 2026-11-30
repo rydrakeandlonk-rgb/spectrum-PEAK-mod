@@ -16,6 +16,7 @@ internal sealed class PluginSettings
     public ConfigEntry<string> BroadcasterUserId { get; }
     public ConfigEntry<string> BlockedItemIds { get; }
     public ConfigEntry<bool> DefaultExclusionsSeeded { get; }
+    public ConfigEntry<int> DefaultExclusionsVersion { get; }
     private ConfigEntry<int> ConfigVersion { get; }
 
     public PluginSettings(ConfigFile config)
@@ -49,7 +50,13 @@ internal sealed class PluginSettings
             "Item Catalogue",
             "DefaultExclusionsSeeded",
             false,
-            "Internal migration flag for the initial Climbing Chalk and chess-piece exclusions.");
+            "Legacy internal migration flag for the initial default item exclusions.");
+
+        DefaultExclusionsVersion = config.Bind(
+            "Item Catalogue",
+            "DefaultExclusionsVersion",
+            0,
+            "Internal version for applying new default random-spawn exclusions to existing installations.");
 
         VerboseLogging = config.Bind(
             "Diagnostics",
