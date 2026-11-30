@@ -28,6 +28,13 @@ internal sealed class PeakConnectionClient : IDisposable
     private readonly PeakSessionStateBuffer _sessionState;
     private readonly CancellationTokenSource _shutdown = new CancellationTokenSource();
     private Task? _runner;
+    private volatile string? _pairingCode;
+    private volatile string? _verificationUri;
+    private volatile string _pairingMessage = "Starting Spectrum connection…";
+
+    public string PairingCode => _pairingCode ?? string.Empty;
+    public string VerificationUri => _verificationUri ?? string.Empty;
+    public string PairingMessage => _pairingMessage;
 
     public PeakConnectionClient(
         ConfigEntry<bool> enabled,
@@ -45,10 +52,12 @@ internal sealed class PeakConnectionClient : IDisposable
     {
         if (!_enabled.Value)
         {
-            Plugin.Log.LogInfo("Spectrum connection is disabled in the plugin configuration.");
+            _pairingMessage = "Spectrum connection is disabled in the plugin configuration.";
+            Plugin.Log.LogInfo(_pairingMessage);
             return;
         }
         if (_runner != null) return;
+        _pairingMessage = "Connecting to Spectrum…";
         _runner = Task.Run(() => RunAsync(_shutdown.Token));
     }
 
@@ -69,6 +78,7 @@ internal sealed class PeakConnectionClient : IDisposable
             }
             catch (Exception exception)
             {
+                _pairingMessage = "Connection issue: " + exception.Message;
                 Plugin.Log.LogWarning("Spectrum connection interrupted: " + exception.Message);
             }
 
@@ -89,6 +99,9 @@ internal sealed class PeakConnectionClient : IDisposable
         var userCode = start.UserCode ?? throw new InvalidOperationException("Pairing code was missing.");
         var deviceCode = start.DeviceCode ?? throw new InvalidOperationException("Device code was missing.");
         var verificationUri = start.VerificationUri ?? ServiceBaseUrl;
+        _pairingCode = userCode;
+        _verificationUri = verificationUri;
+        _pairingMessage = "Pairing required. Open Control Center to approve this game.";
 
         Plugin.Log.LogInfo("Spectrum pairing required. Open " + verificationUri + " and enter code " + userCode + ".");
         var pollUri = ServiceBaseUrl + "/connect/peak/pairing/poll";
@@ -116,6 +129,9 @@ internal sealed class PeakConnectionClient : IDisposable
             _hostToken.Value = poll.HostToken;
             _broadcasterId.Value = poll.BroadcasterUserId;
             Plugin.Settings.Save();
+            _pairingCode = null;
+            _verificationUri = null;
+            _pairingMessage = "Paired to @" + (poll.BroadcasterLogin ?? "your Twitch account") + ". Connecting…";
             Plugin.Log.LogInfo("Spectrum pairing approved for Twitch account " + (poll.BroadcasterLogin ?? "connected account") + ".");
             return;
         }
@@ -143,6 +159,7 @@ internal sealed class PeakConnectionClient : IDisposable
         if (!ready.Contains("\"session.ready\""))
             throw new InvalidOperationException("Spectrum did not confirm the PEAK session handshake.");
 
+        _pairingMessage = "Connected to Spectrum. PEAK session reporting is active.";
         Plugin.Log.LogInfo("Connected to Spectrum Game Mods. Waiting for PEAK session reporting.");
         string? lastReportedSnapshot = null;
 
