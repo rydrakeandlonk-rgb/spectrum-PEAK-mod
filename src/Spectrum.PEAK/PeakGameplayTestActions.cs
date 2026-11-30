@@ -88,6 +88,7 @@ internal sealed class PeakGameplayTestActions
             var exclusionVersion = Plugin.Settings.DefaultExclusionsVersion.Value;
             var applyInitialExclusions = exclusionVersion < 1;
             var applyScoutmastersSoulExclusion = exclusionVersion < 2;
+            var applyHardExclusions = exclusionVersion < 3;
             foreach (DictionaryEntry entry in lookup)
             {
                 var record = InspectEntry(entry);
@@ -96,7 +97,9 @@ internal sealed class PeakGameplayTestActions
                     _blocked.Add(record.Key);
                 if (applyScoutmastersSoulExclusion && IsScoutmastersSoul(record))
                     _blocked.Add(record.Key);
-                record.IsBlocked = _blocked.Contains(record.Key);
+                if (applyHardExclusions && IsHardExcluded(record))
+                    _blocked.Add(record.Key);
+                record.IsBlocked = IsHardExcluded(record) || _blocked.Contains(record.Key);
                 _items.Add(record);
             }
 
@@ -111,6 +114,11 @@ internal sealed class PeakGameplayTestActions
             {
                 Plugin.Settings.DefaultExclusionsVersion.Value = 2;
                 Plugin.Log.LogInfo("Applied default PEAK item exclusion v2 (Scoutmaster's Soul).");
+            }
+            if (applyHardExclusions)
+            {
+                Plugin.Settings.DefaultExclusionsVersion.Value = 3;
+                Plugin.Log.LogInfo("Applied hard PEAK summon exclusions v3 (Passport and all chess-related items).");
             }
             Plugin.Settings.Save();
             _items.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
@@ -318,7 +326,17 @@ internal sealed class PeakGameplayTestActions
     }
 
     private static string NormalizeIdentity(CatalogueItem item) =>
-        (item.Key + " " + item.Name + " " + item.ItemId).Replace("_", "").Replace(" ", "").Replace("'", "").ToLowerInvariant();
+        (item.Key + " " + item.Name + " " + item.ItemId + " " + (item.Prefab != null ? item.Prefab.name : ""))
+            .Replace("_", "").Replace(" ", "").Replace("'", "").ToLowerInvariant();
+
+    private static bool IsHardExcludedName(string value)
+    {
+        var identity = (value ?? "").Replace("_", "").Replace(" ", "").Replace("'", "").ToLowerInvariant();
+        return identity.Contains("passport") || identity.Contains("chess");
+    }
+
+    private static bool IsHardExcluded(CatalogueItem item) =>
+        IsHardExcludedName(NormalizeIdentity(item));
 
     private static bool IsDefaultExcluded(CatalogueItem item)
     {
@@ -337,6 +355,11 @@ internal sealed class PeakGameplayTestActions
     {
         var item = Selected;
         if (item == null) return;
+        if (IsHardExcluded(item))
+        {
+            Plugin.Log.LogWarning("PEAK item " + item.Key + " is a hard exclusion and cannot be unblocked.");
+            return;
+        }
         if (_blocked.Contains(item.Key)) _blocked.Remove(item.Key);
         else _blocked.Add(item.Key);
         item.IsBlocked = _blocked.Contains(item.Key);
@@ -354,6 +377,7 @@ internal sealed class PeakGameplayTestActions
     {
         var item = Selected;
         if (item == null) { message = "Select an item first."; return false; }
+        if (IsHardExcluded(item)) { message = "This item is permanently excluded from summoning (Passport/chess items)."; return false; }
         if (!item.HasPrefab) { message = "Cannot spawn: prefab is missing."; return false; }
         return TrySpawnItem(item.Name, targetActorId, out message);
     }
@@ -363,11 +387,11 @@ internal sealed class PeakGameplayTestActions
 
     public bool TrySpawnRandomItem(int targetActorId, out string message)
     {
-        var eligible = _items.Where(x => x.IsValid && x.HasPrefab && !x.IsBlocked && x.Error.Length == 0).ToList();
+        var eligible = _items.Where(x => x.IsValid && x.HasPrefab && !x.IsBlocked && !IsHardExcluded(x) && x.Error.Length == 0).ToList();
         if (eligible.Count == 0)
         {
             if (!RefreshItemCatalogue()) { message = "Random item spawn unavailable: " + CatalogueStatus; return false; }
-            eligible = _items.Where(x => x.IsValid && x.HasPrefab && !x.IsBlocked && x.Error.Length == 0).ToList();
+            eligible = _items.Where(x => x.IsValid && x.HasPrefab && !x.IsBlocked && !IsHardExcluded(x) && x.Error.Length == 0).ToList();
         }
         if (eligible.Count == 0) { message = "No eligible, unblocked items are available."; return false; }
         return TrySpawnItem(eligible[UnityEngine.Random.Range(0, eligible.Count)].Name, targetActorId, out message);
@@ -525,10 +549,10 @@ internal sealed class PeakGameplayTestActions
         try
         {
             var itemType = ResolveType("Item");
-            var item = itemType != null ? spawned.GetComponent(itemType) as Component : null;
+            var item = itemType != null ? spawned.GetComponentInChildren(itemType, true) as Component : null;
             if (item == null)
             {
-                error = "The spawned prefab does not contain PEAK's Item component.";
+                error = "The spawned prefab hierarchy does not contain PEAK's Item component.";
                 return false;
             }
 
@@ -555,7 +579,22 @@ internal sealed class PeakGameplayTestActions
             }
 
             setState.Invoke(item, new object?[] { groundState, null });
-            Plugin.Log.LogInfo("PEAK native Ground state applied: item=" + itemName + ".");
+            var bodies = spawned.GetComponentsInChildren<Rigidbody>(true);
+            foreach (var body in bodies)
+            {
+                body.isKinematic = false;
+                body.useGravity = true;
+                body.detectCollisions = true;
+                body.WakeUp();
+            }
+            var colliders = spawned.GetComponentsInChildren<Collider>(true);
+            foreach (var collider in colliders) collider.enabled = true;
+            Plugin.Log.LogInfo("PEAK native Ground state applied: item=" + itemName +
+                ", item_component=" + item.GetType().FullName +
+                ", rigidbodies_activated=" + bodies.Length +
+                ", colliders_enabled=" + colliders.Length + ".");
+            if (bodies.Length == 0)
+                Plugin.Log.LogWarning("PEAK Ground state applied but no Rigidbody exists in the spawned prefab hierarchy: " + itemName + ".");
             return true;
         }
         catch (Exception exception)
@@ -604,6 +643,8 @@ internal sealed class PeakGameplayTestActions
 
     private static bool TrySpawnItem(string itemName, int targetActorId, out string message)
     {
+        if (IsHardExcludedName(itemName))
+            return FailSpawn("Passport and chess-related items are permanently excluded from summoning.", out message);
         try
         {
             if (!TryResolveLocalTargetCharacter(targetActorId, out var localCharacter, out var targetError))
