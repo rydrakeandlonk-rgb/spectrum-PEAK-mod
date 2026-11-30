@@ -1,3 +1,12 @@
+## 0.7.0
+- Add a dedicated Spectrum PEAK session log under `BepInEx/plugins/SpectrumPEAKMod/Logs`, separate from the general BepInEx log.
+- Mirror plugin messages to BepInEx, the dedicated file, and a bounded in-memory buffer.
+- Rotate previous session logs and retain a limited history.
+- Add an in-game live log console, opened with F10 by default, with All, Warnings, and Errors filters and copy-log support.
+- Make the console hotkey configurable in the BepInEx configuration.
+- Improve ItemDatabase diagnostics so startup, type discovery, singleton resolution, lookup discovery, and final enumeration are individually visible.
+- Fix singleton discovery to inspect the ItemDatabase inheritance chain, including the Zorro.Core generic singleton base.
+
 ## 0.6.0
 - Add an F8 in-game Spectrum PEAK panel showing pairing status and the current device code.
 - Open the existing Control Center approval URL directly from PEAK; no log copying or manual code entry is needed.
