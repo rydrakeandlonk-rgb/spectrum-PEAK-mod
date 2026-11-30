@@ -348,7 +348,7 @@ internal sealed class PeakGameplayTestActions
         // PEAK's remaining untagged chess pieces use C_ prefabs (for example C_King,
         // C_Bishop_f and C_Rook_m Variant). Require a boundary after the piece name
         // so C_Kingberry / Kingberry Green remain ordinary eligible berries.
-        if (Regex.IsMatch(rawIdentity, @"^C[_\\s-]*(King|Queen|Knight|Rook|Bishop|Pawn)(?:$|[\\s_-])",
+        if (Regex.IsMatch(rawIdentity, @"^C[_\s-]*(King|Queen|Knight|Rook|Bishop|Pawn)(?:$|[\s_-])",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
             return true;
 
