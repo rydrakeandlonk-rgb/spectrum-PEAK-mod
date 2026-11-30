@@ -1,3 +1,10 @@
+## 0.16.0
+- Improve PEAK ground-state spawning by resolving the Item component throughout the prefab hierarchy and reactivating child Rigidbody gravity/collision and collider state after the native Ground transition.
+- Add permanent, non-overridable exclusions for Passport and all chess-related items, including prefab-name aliases; apply exclusions to catalogue selection, manual test spawning, and random Twitch summons.
+- Improve Airport/hub lobby discovery by falling back to Photon room membership, current room name, and master-client state when PEAK's session wrapper has not caught up.
+- Preserve paired-broadcaster routing, Twitch redemption command names, and player-relative spawn positioning.
+- Package as a test-only 0.16.0 build pending in-game verification of item physics, Airport lobby visibility, and multiplayer replication.
+
 ## 0.13.0
 - Spawn local gameplay test items 1.75 metres in front of the local player and slightly above ground level.
 - Add dedicated F10 test buttons for Random Item, Scoutmaster, and Nap Berry so all three gameplay actions can be checked in single-player.
