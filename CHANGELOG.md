@@ -1,3 +1,9 @@
+## 0.19.0
+- Exclude all `C_` chess-piece prefab families (King, Queen, Knight, Rook, Bishop, and Pawn), including gendered and named variants that do not carry `ChessStabilizer`.
+- Match the `C_` prefix and a complete piece-name boundary so ordinary Kingberry items remain eligible.
+- Migrate existing installations to hard-exclusion rules v5; apply the rule to random summons, Twitch summons, and manual selected-item spawning.
+- Package as a test-only 0.19.0 build pending in-game verification.
+
 ## 0.18.0
 - Permanently exclude all six chess-piece identities (King, Queen, Knight, Rook, Bishop, and Pawn) from random Twitch summons and manual item selection.
 - Detect chess-piece prefabs through the ChessStabilizer component as well as exact catalogue/prefab identity aliases, avoiding false matches against Green Kingberry.
