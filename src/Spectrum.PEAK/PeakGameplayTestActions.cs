@@ -85,23 +85,32 @@ internal sealed class PeakGameplayTestActions
             report.AppendLine("Inspection only: no items were spawned automatically.");
             report.AppendLine(new string('=', 76));
 
-            var applyDefaultExclusions = Plugin.Settings.DefaultExclusionsVersion.Value < 1;
+            var exclusionVersion = Plugin.Settings.DefaultExclusionsVersion.Value;
+            var applyInitialExclusions = exclusionVersion < 1;
+            var applyScoutmastersSoulExclusion = exclusionVersion < 2;
             foreach (DictionaryEntry entry in lookup)
             {
                 var record = InspectEntry(entry);
                 if (record == null) continue;
-                if (applyDefaultExclusions && IsDefaultExcluded(record))
+                if (applyInitialExclusions && IsDefaultExcluded(record))
+                    _blocked.Add(record.Key);
+                if (applyScoutmastersSoulExclusion && IsScoutmastersSoul(record))
                     _blocked.Add(record.Key);
                 record.IsBlocked = _blocked.Contains(record.Key);
                 _items.Add(record);
             }
 
             Plugin.Settings.BlockedItemIds.Value = String.Join(";", _blocked.OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
-            if (applyDefaultExclusions)
+            if (applyInitialExclusions)
             {
                 Plugin.Settings.DefaultExclusionsVersion.Value = 1;
                 Plugin.Settings.DefaultExclusionsSeeded.Value = true;
                 Plugin.Log.LogInfo("Applied default PEAK item exclusions v1 (Climbing Chalk, chess pieces, Scout's Honor, and Warp Basketball).");
+            }
+            if (applyScoutmastersSoulExclusion)
+            {
+                Plugin.Settings.DefaultExclusionsVersion.Value = 2;
+                Plugin.Log.LogInfo("Applied default PEAK item exclusion v2 (Scoutmaster's Soul).");
             }
             Plugin.Settings.Save();
             _items.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
@@ -308,14 +317,21 @@ internal sealed class PeakGameplayTestActions
         return null;
     }
 
+    private static string NormalizeIdentity(CatalogueItem item) =>
+        (item.Key + " " + item.Name + " " + item.ItemId).Replace("_", "").Replace(" ", "").Replace("'", "").ToLowerInvariant();
+
     private static bool IsDefaultExcluded(CatalogueItem item)
     {
-        var identity = (item.Key + " " + item.Name + " " + item.ItemId).Replace("_", "").Replace(" ", "").ToLowerInvariant();
+        var identity = NormalizeIdentity(item);
         return identity.Contains("climbingchalk") ||
             identity.Contains("chess") ||
             identity.Contains("scoutshonor") ||
-            identity.Contains("warpsketball");
+            identity.Contains("warpsketball") ||
+            identity.Contains("warpbasketball");
     }
+
+    private static bool IsScoutmastersSoul(CatalogueItem item) =>
+        NormalizeIdentity(item).Contains("scoutmasterssoul");
 
     public void ToggleSelectedBlock()
     {
@@ -331,15 +347,21 @@ internal sealed class PeakGameplayTestActions
         SelectedIndex = _items.FindIndex(x => String.Equals(x.Key, item.Key, StringComparison.OrdinalIgnoreCase));
     }
 
-    public bool TrySpawnSelectedItem(out string message)
+    public bool TrySpawnSelectedItem(out string message) =>
+        TrySpawnSelectedItem(ReadLocalActorId(), out message);
+
+    public bool TrySpawnSelectedItem(int targetActorId, out string message)
     {
         var item = Selected;
         if (item == null) { message = "Select an item first."; return false; }
         if (!item.HasPrefab) { message = "Cannot spawn: prefab is missing."; return false; }
-        return TrySpawnItem(item.Name, out message);
+        return TrySpawnItem(item.Name, targetActorId, out message);
     }
 
-    public bool TrySpawnRandomItem(out string message)
+    public bool TrySpawnRandomItem(out string message) =>
+        TrySpawnRandomItem(ReadLocalActorId(), out message);
+
+    public bool TrySpawnRandomItem(int targetActorId, out string message)
     {
         var eligible = _items.Where(x => x.IsValid && x.HasPrefab && !x.IsBlocked && x.Error.Length == 0).ToList();
         if (eligible.Count == 0)
@@ -348,7 +370,7 @@ internal sealed class PeakGameplayTestActions
             eligible = _items.Where(x => x.IsValid && x.HasPrefab && !x.IsBlocked && x.Error.Length == 0).ToList();
         }
         if (eligible.Count == 0) { message = "No eligible, unblocked items are available."; return false; }
-        return TrySpawnItem(eligible[UnityEngine.Random.Range(0, eligible.Count)].Name, out message);
+        return TrySpawnItem(eligible[UnityEngine.Random.Range(0, eligible.Count)].Name, targetActorId, out message);
     }
 
 
@@ -357,17 +379,18 @@ internal sealed class PeakGameplayTestActions
     /// networked item is instantiated, assigned to the local character, and its
     /// ConsumeDelayed coroutine invokes the prefab's normal OnConsumed actions.
     /// </summary>
-    public bool TryApplyNapBerrySleep(out string message)
+    public bool TryApplyNapBerrySleep(out string message) =>
+        TryApplyNapBerrySleep(ReadLocalActorId(), out message);
+
+    public bool TryApplyNapBerrySleep(int targetActorId, out string message)
     {
         GameObject? spawnedObject = null;
         try
         {
+            if (!TryResolveLocalTargetCharacter(targetActorId, out var localCharacter, out var targetError))
+                return FailSleep(targetError, out message);
             var photonType = ResolveType("Photon.Pun.PhotonNetwork");
             if (photonType == null) return FailSleep("PhotonNetwork type is not loaded.", out message);
-            if (!ReadStaticBool(photonType, "IsConnected") || !ReadStaticBool(photonType, "InRoom"))
-                return FailSleep("Join an online PEAK lobby before testing the sleep effect.", out message);
-            if (!ReadStaticBool(photonType, "IsMasterClient"))
-                return FailSleep("The local gameplay test is host-only while broader multiplayer support is on hold.", out message);
 
             if (_items.Count == 0 && !RefreshItemCatalogue())
                 return FailSleep("The item catalogue is unavailable: " + CatalogueStatus, out message);
@@ -381,11 +404,6 @@ internal sealed class PeakGameplayTestActions
             });
             if (napBerry == null)
                 return FailSleep("A Nap Berry prefab was not found in the PEAK item database.", out message);
-
-            var characterType = ResolveType("Character");
-            var localCharacter = characterType?.GetField("localCharacter", StaticFlags)?.GetValue(null) as Component;
-            if (localCharacter == null)
-                return FailSleep("Local PEAK character is not available yet.", out message);
 
             var instantiate = photonType.GetMethods(StaticFlags).FirstOrDefault(method =>
             {
@@ -475,20 +493,14 @@ internal sealed class PeakGameplayTestActions
         return false;
     }
 
-    private static bool TrySpawnItem(string itemName, out string message)
+    private static bool TrySpawnItem(string itemName, int targetActorId, out string message)
     {
         try
         {
+            if (!TryResolveLocalTargetCharacter(targetActorId, out var localCharacter, out var targetError))
+                return FailSpawn(targetError, out message);
             var photonType = ResolveType("Photon.Pun.PhotonNetwork");
             if (photonType == null) return FailSpawn("PhotonNetwork type is not loaded.", out message);
-            if (!ReadStaticBool(photonType, "IsConnected") || !ReadStaticBool(photonType, "InRoom"))
-                return FailSpawn("Join an online PEAK lobby before testing item spawning.", out message);
-            if (!ReadStaticBool(photonType, "IsMasterClient"))
-                return FailSpawn("The local gameplay test is host-only while broader multiplayer support is on hold.", out message);
-
-            var characterType = ResolveType("Character");
-            var localCharacter = characterType?.GetField("localCharacter", StaticFlags)?.GetValue(null) as Component;
-            if (localCharacter == null) return FailSpawn("Local PEAK character is not available yet.", out message);
 
             var instantiate = photonType.GetMethods(StaticFlags).FirstOrDefault(method =>
             {
@@ -512,16 +524,15 @@ internal sealed class PeakGameplayTestActions
         catch (Exception exception) { return FailSpawn(exception.GetType().Name + ": " + exception.GetBaseException().Message, out message); }
     }
 
-    public bool TryCallScoutmasterForTwoMinutes(out string message)
+    public bool TryCallScoutmasterForTwoMinutes(out string message) =>
+        TryCallScoutmasterForTwoMinutes(ReadLocalActorId(), out message);
+
+    public bool TryCallScoutmasterForTwoMinutes(int targetActorId, out string message)
     {
         try
         {
-            var photonType = ResolveType("Photon.Pun.PhotonNetwork");
-            if (photonType == null || !ReadStaticBool(photonType, "IsMasterClient"))
-                return FailScoutmaster("This test must be run by the PEAK lobby host.", out message);
-            var characterType = ResolveType("Character");
-            var localCharacter = characterType?.GetField("localCharacter", StaticFlags)?.GetValue(null);
-            if (localCharacter == null) return FailScoutmaster("Local PEAK character is not available yet.", out message);
+            if (!TryResolveLocalTargetCharacter(targetActorId, out var localCharacter, out var targetError))
+                return FailScoutmaster(targetError, out message);
             var scoutmasterType = ResolveType("Scoutmaster");
             if (scoutmasterType == null) return FailScoutmaster("Scoutmaster type is not loaded.", out message);
             var getPrimary = scoutmasterType.GetMethods(StaticFlags).FirstOrDefault(method => method.Name == "GetPrimaryScoutmaster" && method.GetParameters().Length == 1 && method.GetParameters()[0].IsOut);
@@ -581,6 +592,54 @@ internal sealed class PeakGameplayTestActions
         message = "Scoutmaster test failed: " + reason;
         Plugin.Log.LogWarning(message);
         return false;
+    }
+
+    private static int ReadLocalActorId()
+    {
+        try
+        {
+            var photonType = ResolveType("Photon.Pun.PhotonNetwork");
+            var localPlayer = photonType?.GetProperty("LocalPlayer", StaticFlags)?.GetValue(null);
+            var actorNumber = localPlayer?.GetType().GetProperty("ActorNumber", InstanceFlags)?.GetValue(localPlayer);
+            return actorNumber == null ? 0 : Convert.ToInt32(actorNumber);
+        }
+        catch { return 0; }
+    }
+
+    private static bool TryResolveLocalTargetCharacter(int targetActorId, out Component? character, out string error)
+    {
+        character = null;
+        if (targetActorId <= 0)
+        {
+            error = "The command did not include a valid target PEAK actor ID.";
+            return false;
+        }
+
+        var photonType = ResolveType("Photon.Pun.PhotonNetwork");
+        if (photonType == null || !ReadStaticBool(photonType, "IsConnected") || !ReadStaticBool(photonType, "InRoom"))
+        {
+            error = "The paired streamer is not currently connected to a PEAK lobby.";
+            return false;
+        }
+
+        var localActorId = ReadLocalActorId();
+        if (localActorId != targetActorId)
+        {
+            error = "Target mismatch: command is for PEAK actor " + targetActorId +
+                " but this paired Twitch channel is connected as actor " + localActorId + ".";
+            return false;
+        }
+
+        var characterType = ResolveType("Character");
+        character = characterType?.GetField("localCharacter", StaticFlags)?.GetValue(null) as Component;
+        if (character == null)
+        {
+            error = "The target streamer's local PEAK character is not available yet.";
+            return false;
+        }
+
+        error = "";
+        return true;
     }
 
     private static bool ReadStaticBool(Type type, string name)
