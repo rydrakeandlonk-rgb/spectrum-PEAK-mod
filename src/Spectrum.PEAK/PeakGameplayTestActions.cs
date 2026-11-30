@@ -416,7 +416,7 @@ internal sealed class PeakGameplayTestActions
             if (instantiate == null)
                 return FailSleep("Expected PhotonNetwork.Instantiate overload was not found.", out message);
 
-            var spawnPosition = localCharacter.transform.position + Vector3.up * 1.5f;
+            var spawnPosition = GetPlayerForwardSpawnPosition(localCharacter.transform);
             spawnedObject = instantiate.Invoke(null, new object?[] {
                 "0_Items/" + napBerry.Name, spawnPosition, Quaternion.identity, (byte)0, null
             }) as GameObject;
@@ -470,6 +470,13 @@ internal sealed class PeakGameplayTestActions
         }
     }
 
+    // Place spawned items just ahead of the player's facing direction, with a small lift
+    // so they do not begin intersecting the floor or the player's collider.
+    private static Vector3 GetPlayerForwardSpawnPosition(Transform playerTransform)
+    {
+        return playerTransform.position + playerTransform.forward * 1.75f + Vector3.up * 0.75f;
+    }
+
     private static void TryDestroyNetworkObject(GameObject target)
     {
         try
@@ -513,7 +520,7 @@ internal sealed class PeakGameplayTestActions
             if (instantiate == null) return FailSpawn("Expected PhotonNetwork.Instantiate overload was not found.", out message);
 
             var transform = localCharacter.transform;
-            var position = transform.position + Vector3.up * 2f;
+            var position = GetPlayerForwardSpawnPosition(transform);
             var spawned = instantiate.Invoke(null, new object?[] { "0_Items/" + itemName, position, Quaternion.identity, (byte)0, null }) as GameObject;
             if (spawned == null) return FailSpawn("PhotonNetwork.Instantiate returned no object for " + itemName + ".", out message);
             LogRuntimePhysics(spawned, itemName);
