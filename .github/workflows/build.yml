@@ -34,7 +34,7 @@ jobs:
       - name: Prepare minimal versioned mod folder
         shell: bash
         run: |
-          VERSION="$(grep -oP '<Version>\\K[^<]+' src/Spectrum.PEAK/Spectrum.PEAK.csproj | head -n1)"
+          VERSION="$(grep -oP '<Version>\K[^<]+' src/Spectrum.PEAK/Spectrum.PEAK.csproj | head -n1)"
           if [ -z "$VERSION" ]; then
             echo "Could not determine the mod version from the project file."
             exit 1
@@ -57,7 +57,7 @@ jobs:
           echo "PACKAGE_ZIP=artifacts/releases/SpectrumPEAKMod-${VERSION}.zip" >> "$GITHUB_ENV"
 
           echo "Prepared package contents:"
-          find "$PACKAGE_DIR" -maxdepth 1 -type f -printf '%f\\n'
+          find "$PACKAGE_DIR" -maxdepth 1 -type f -printf '%f\n'
           test "$(find "$PACKAGE_DIR" -maxdepth 1 -type f | wc -l)" -eq 1
           test -f "$PACKAGE_DIR/Spectrum.PEAK.dll"
 
