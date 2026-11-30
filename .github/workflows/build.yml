@@ -31,10 +31,10 @@ jobs:
       - name: Build
         run: dotnet build Spectrum.PEAK.slnx --configuration Release --no-restore
 
-      - name: Prepare versioned install package
+      - name: Prepare minimal versioned mod folder
         shell: bash
         run: |
-          VERSION="$(grep -oP '<Version>\K[^<]+' src/Spectrum.PEAK/Spectrum.PEAK.csproj | head -n1)"
+          VERSION="$(grep -oP '<Version>\\K[^<]+' src/Spectrum.PEAK/Spectrum.PEAK.csproj | head -n1)"
           if [ -z "$VERSION" ]; then
             echo "Could not determine the mod version from the project file."
             exit 1
@@ -44,23 +44,28 @@ jobs:
             echo "Spectrum.PEAK.dll was not produced by the build."
             exit 1
           fi
-          PACKAGE_ROOT="artifacts/package"
-          mkdir -p "$PACKAGE_ROOT/BepInEx/plugins/SpectrumPEAKMod"
-          cp "$DLL_PATH" "$PACKAGE_ROOT/BepInEx/plugins/SpectrumPEAKMod/Spectrum.PEAK.dll"
-          cp README.md "$PACKAGE_ROOT/README.md"
-          cp CHANGELOG.md "$PACKAGE_ROOT/CHANGELOG.md"
-          printf 'Spectrum PEAK Mod\nVersion: %s\nInstall with Vortex or extract this archive into your PEAK game folder.\n' "$VERSION" > "$PACKAGE_ROOT/INSTALL.txt"
-          mkdir -p artifacts/releases
-          (cd "$PACKAGE_ROOT" && zip -r "../releases/SpectrumPEAKMod-$VERSION.zip" .)
-          echo "MOD_VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "PACKAGE=artifacts/releases/SpectrumPEAKMod-$VERSION.zip" >> "$GITHUB_ENV"
-          unzip -l "artifacts/releases/SpectrumPEAKMod-$VERSION.zip"
 
-      - name: Upload versioned install package
+          PACKAGE_DIR="artifacts/package/Spectrum PEAK Mod v${VERSION}"
+          mkdir -p "$PACKAGE_DIR"
+          cp "$DLL_PATH" "$PACKAGE_DIR/Spectrum.PEAK.dll"
+
+          mkdir -p artifacts/releases
+          (cd artifacts/package && zip -r "../releases/SpectrumPEAKMod-${VERSION}.zip" "Spectrum PEAK Mod v${VERSION}")
+
+          echo "MOD_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "PACKAGE_DIR=$PACKAGE_DIR" >> "$GITHUB_ENV"
+          echo "PACKAGE_ZIP=artifacts/releases/SpectrumPEAKMod-${VERSION}.zip" >> "$GITHUB_ENV"
+
+          echo "Prepared package contents:"
+          find "$PACKAGE_DIR" -maxdepth 1 -type f -printf '%f\\n'
+          test "$(find "$PACKAGE_DIR" -maxdepth 1 -type f | wc -l)" -eq 1
+          test -f "$PACKAGE_DIR/Spectrum.PEAK.dll"
+
+      - name: Upload minimal versioned mod folder
         uses: actions/upload-artifact@v4
         with:
-          name: SpectrumPEAKMod-${{ env.MOD_VERSION }}
-          path: ${{ env.PACKAGE }}
+          name: Spectrum PEAK Mod v${{ env.MOD_VERSION }}
+          path: ${{ env.PACKAGE_DIR }}/
           if-no-files-found: error
           retention-days: 30
 
@@ -72,4 +77,4 @@ jobs:
           tag_name: ${{ github.ref_name }}
           prerelease: true
           generate_release_notes: true
-          files: ${{ env.PACKAGE }}
+          files: ${{ env.PACKAGE_ZIP }}
