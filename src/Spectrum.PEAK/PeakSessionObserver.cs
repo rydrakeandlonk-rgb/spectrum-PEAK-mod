@@ -75,10 +75,14 @@ internal sealed class PeakSessionObserver
         if (session == null || matchmaking == null)
             return false;
 
-        var inRoom = ReadBool(session, "InRoom");
+        // PEAK's session wrapper can lag behind Photon while joining the Airport/hub.
+        // Photon is the authoritative fallback for room membership and room identity.
+        var inRoom = ReadBool(session, "InRoom") || ReadPhotonBool("InRoom");
         var lobbyId = ReadString(matchmaking, "LobbyId");
         if (String.IsNullOrWhiteSpace(lobbyId) || lobbyId == "Disabled")
-            lobbyId = inRoom ? ReadString(session, "RoomName") : String.Empty;
+            lobbyId = ReadString(session, "RoomName");
+        if (String.IsNullOrWhiteSpace(lobbyId) || lobbyId == "Disabled")
+            lobbyId = ReadPhotonRoomName();
 
         var players = inRoom ? ReadPhotonPlayers() : Array.Empty<PeakPlayerSnapshot>();
         if (players == null)
@@ -88,7 +92,7 @@ internal sealed class PeakSessionObserver
         {
             LobbyId = String.IsNullOrWhiteSpace(lobbyId) ? null : lobbyId,
             RunActive = inRoom && ReadRunActive(),
-            IsHost = inRoom && ReadBool(session, "IsHost"),
+            IsHost = inRoom && (ReadBool(session, "IsHost") || ReadPhotonBool("IsMasterClient")),
             LocalActorId = inRoom ? ReadLocalPhotonActorId() : 0,
             GameVersion = UnityEngine.Application.version,
             ModVersion = Plugin.PluginVersion,
@@ -136,6 +140,19 @@ internal sealed class PeakSessionObserver
         if (photonNetwork == null) return 0;
         var localPlayer = photonNetwork.GetProperty("LocalPlayer", StaticFlags)?.GetValue(null);
         return localPlayer == null ? 0 : ReadInt(localPlayer, "ActorNumber");
+    }
+
+    private static bool ReadPhotonBool(string propertyName)
+    {
+        var photonNetwork = ResolveType("Photon.Pun.PhotonNetwork");
+        return photonNetwork?.GetProperty(propertyName, StaticFlags)?.GetValue(null) is bool value && value;
+    }
+
+    private static string ReadPhotonRoomName()
+    {
+        var photonNetwork = ResolveType("Photon.Pun.PhotonNetwork");
+        var room = photonNetwork?.GetProperty("CurrentRoom", StaticFlags)?.GetValue(null);
+        return room == null ? String.Empty : ReadString(room, "Name");
     }
 
     private static bool ReadRunActive()

@@ -1,3 +1,29 @@
+## 0.19.0
+- Exclude all `C_` chess-piece prefab families (King, Queen, Knight, Rook, Bishop, and Pawn), including gendered and named variants that do not carry `ChessStabilizer`.
+- Match the `C_` prefix and a complete piece-name boundary so ordinary Kingberry items remain eligible.
+- Migrate existing installations to hard-exclusion rules v5; apply the rule to random summons, Twitch summons, and manual selected-item spawning.
+- Package as a test-only 0.19.0 build pending in-game verification.
+
+## 0.18.0
+- Permanently exclude all six chess-piece identities (King, Queen, Knight, Rook, Bishop, and Pawn) from random Twitch summons and manual item selection.
+- Detect chess-piece prefabs through the ChessStabilizer component as well as exact catalogue/prefab identity aliases, avoiding false matches against Green Kingberry.
+- Migrate existing installations to hard-exclusion rules v4 without resetting user-managed block settings.
+- Package as a test-only 0.18.0 build pending in-game verification.
+
+## 0.17.0
+- Add a Twitch-redemption-only 1-in-1,000 Scoutmaster summon; the rare result replaces the normal random item so one redemption creates one summon.
+- Spawn the Scoutmaster through PEAK's networked character prefab path, using room-object authority on the Master Client and a player-owned network object for a paired client.
+- Assign the newly spawned Scoutmaster to the exact paired broadcaster's local PEAK character for a forced 120-second target window; log spawn and target-assignment failures explicitly.
+- Keep the Control Center manual random-item test unchanged and preserve paired-broadcaster routing.
+- Package as a test-only 0.17.0 build pending multiplayer runtime validation.
+
+## 0.16.0
+- Improve PEAK ground-state spawning by resolving the Item component throughout the prefab hierarchy and reactivating child Rigidbody gravity/collision and collider state after the native Ground transition.
+- Add permanent, non-overridable exclusions for Passport and all chess-related items, including prefab-name aliases; apply exclusions to catalogue selection, manual test spawning, and random Twitch summons.
+- Improve Airport/hub lobby discovery by falling back to Photon room membership, current room name, and master-client state when PEAK's session wrapper has not caught up.
+- Preserve paired-broadcaster routing, Twitch redemption command names, and player-relative spawn positioning.
+- Package as a test-only 0.16.0 build pending in-game verification of item physics, Airport lobby visibility, and multiplayer replication.
+
 ## 0.13.0
 - Spawn local gameplay test items 1.75 metres in front of the local player and slightly above ground level.
 - Add dedicated F10 test buttons for Random Item, Scoutmaster, and Nap Berry so all three gameplay actions can be checked in single-player.

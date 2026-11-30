@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using UnityEngine;
 
 namespace Spectrum.PEAK;
@@ -18,6 +19,15 @@ internal sealed class PeakGameplayTestActions
     private const BindingFlags StaticFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.FlattenHierarchy;
     private const BindingFlags InstanceFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
     private readonly List<CatalogueItem> _items = new List<CatalogueItem>();
+    private readonly List<PendingScoutmasterTarget> _pendingScoutmasterTargets = new List<PendingScoutmasterTarget>();
+
+    private sealed class PendingScoutmasterTarget
+    {
+        public GameObject SpawnedObject = null!;
+        public Component TargetCharacter = null!;
+        public int TargetActorId;
+        public float ExpiresAt;
+    }
     private readonly HashSet<string> _blocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private int _selectedIndex = -1;
 
@@ -88,6 +98,7 @@ internal sealed class PeakGameplayTestActions
             var exclusionVersion = Plugin.Settings.DefaultExclusionsVersion.Value;
             var applyInitialExclusions = exclusionVersion < 1;
             var applyScoutmastersSoulExclusion = exclusionVersion < 2;
+            var applyHardExclusions = exclusionVersion < 5;
             foreach (DictionaryEntry entry in lookup)
             {
                 var record = InspectEntry(entry);
@@ -96,7 +107,9 @@ internal sealed class PeakGameplayTestActions
                     _blocked.Add(record.Key);
                 if (applyScoutmastersSoulExclusion && IsScoutmastersSoul(record))
                     _blocked.Add(record.Key);
-                record.IsBlocked = _blocked.Contains(record.Key);
+                if (applyHardExclusions && IsHardExcluded(record))
+                    _blocked.Add(record.Key);
+                record.IsBlocked = IsHardExcluded(record) || _blocked.Contains(record.Key);
                 _items.Add(record);
             }
 
@@ -111,6 +124,11 @@ internal sealed class PeakGameplayTestActions
             {
                 Plugin.Settings.DefaultExclusionsVersion.Value = 2;
                 Plugin.Log.LogInfo("Applied default PEAK item exclusion v2 (Scoutmaster's Soul).");
+            }
+            if (applyHardExclusions)
+            {
+                Plugin.Settings.DefaultExclusionsVersion.Value = 5;
+                Plugin.Log.LogInfo("Applied hard PEAK summon exclusions v5 (Passport and all C_ chess-piece prefab families, including variants; also detects ChessStabilizer prefabs).");
             }
             Plugin.Settings.Save();
             _items.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
@@ -318,7 +336,61 @@ internal sealed class PeakGameplayTestActions
     }
 
     private static string NormalizeIdentity(CatalogueItem item) =>
-        (item.Key + " " + item.Name + " " + item.ItemId).Replace("_", "").Replace(" ", "").Replace("'", "").ToLowerInvariant();
+        (item.Key + " " + item.Name + " " + item.ItemId + " " + (item.Prefab != null ? item.Prefab.name : ""))
+            .Replace("_", "").Replace(" ", "").Replace("'", "").ToLowerInvariant();
+
+    private static bool IsHardExcludedName(string value)
+    {
+        var rawIdentity = (value ?? "").Trim();
+        var identity = rawIdentity.Replace("_", "").Replace(" ", "").Replace("'", "").ToLowerInvariant();
+        if (identity.Contains("passport") || identity.Contains("chess")) return true;
+
+        // PEAK's remaining untagged chess pieces use C_ prefabs (for example C_King,
+        // C_Bishop_f and C_Rook_m Variant). Require a boundary after the piece name
+        // so C_Kingberry / Kingberry Green remain ordinary eligible berries.
+        if (Regex.IsMatch(rawIdentity, @"^C[_\s-]*(King|Queen|Knight|Rook|Bishop|Pawn)(?:$|[\s_-])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            return true;
+
+        // Match complete catalogue/prefab identities and explicit chess-piece aliases.
+        // Never use a loose "king" substring: Green Kingberry is a normal berry.
+        string[] chessPieceNames =
+        {
+            "king", "queen", "knight", "rook", "bishop", "pawn",
+            "kingpiece", "queenpiece", "knightpiece", "rookpiece", "bishoppiece", "pawnpiece",
+            "chessking", "chessqueen", "chessknight", "chessrook", "chessbishop", "chesspawn"
+        };
+        return chessPieceNames.Contains(identity, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static bool HasChessStabilizer(CatalogueItem item)
+    {
+        try
+        {
+            return HasChessStabilizer(item.Prefab) ||
+                (item.Definition != null && HasChessStabilizer(item.Definition.gameObject));
+        }
+        catch { return false; }
+    }
+
+    private static bool HasChessStabilizer(GameObject? target)
+    {
+        if (target == null) return false;
+        try
+        {
+            return target.GetComponentsInChildren<Component>(true)
+                .Any(component => component != null &&
+                    String.Equals(component.GetType().Name, "ChessStabilizer", StringComparison.Ordinal));
+        }
+        catch { return false; }
+    }
+
+    private static bool IsHardExcluded(CatalogueItem item) =>
+        IsHardExcludedName(item.Key) ||
+        IsHardExcludedName(item.Name) ||
+        IsHardExcludedName(item.ItemId) ||
+        (item.Prefab != null && IsHardExcludedName(item.Prefab.name)) ||
+        HasChessStabilizer(item);
 
     private static bool IsDefaultExcluded(CatalogueItem item)
     {
@@ -337,6 +409,11 @@ internal sealed class PeakGameplayTestActions
     {
         var item = Selected;
         if (item == null) return;
+        if (IsHardExcluded(item))
+        {
+            Plugin.Log.LogWarning("PEAK item " + item.Key + " is a hard exclusion and cannot be unblocked.");
+            return;
+        }
         if (_blocked.Contains(item.Key)) _blocked.Remove(item.Key);
         else _blocked.Add(item.Key);
         item.IsBlocked = _blocked.Contains(item.Key);
@@ -354,6 +431,7 @@ internal sealed class PeakGameplayTestActions
     {
         var item = Selected;
         if (item == null) { message = "Select an item first."; return false; }
+        if (IsHardExcluded(item)) { message = "This item is permanently excluded from summoning (Passport/chess items)."; return false; }
         if (!item.HasPrefab) { message = "Cannot spawn: prefab is missing."; return false; }
         return TrySpawnItem(item.Name, targetActorId, out message);
     }
@@ -363,16 +441,157 @@ internal sealed class PeakGameplayTestActions
 
     public bool TrySpawnRandomItem(int targetActorId, out string message)
     {
-        var eligible = _items.Where(x => x.IsValid && x.HasPrefab && !x.IsBlocked && x.Error.Length == 0).ToList();
+        var eligible = _items.Where(x => x.IsValid && x.HasPrefab && !x.IsBlocked && !IsHardExcluded(x) && x.Error.Length == 0).ToList();
         if (eligible.Count == 0)
         {
             if (!RefreshItemCatalogue()) { message = "Random item spawn unavailable: " + CatalogueStatus; return false; }
-            eligible = _items.Where(x => x.IsValid && x.HasPrefab && !x.IsBlocked && x.Error.Length == 0).ToList();
+            eligible = _items.Where(x => x.IsValid && x.HasPrefab && !x.IsBlocked && !IsHardExcluded(x) && x.Error.Length == 0).ToList();
         }
         if (eligible.Count == 0) { message = "No eligible, unblocked items are available."; return false; }
         return TrySpawnItem(eligible[UnityEngine.Random.Range(0, eligible.Count)].Name, targetActorId, out message);
     }
 
+
+    /// <summary>Rolls the Twitch-only rare summon, preserving exactly one outcome per redemption.</summary>
+    public bool TrySpawnRandomRedemption(int targetActorId, out string message)
+    {
+        var rareRoll = UnityEngine.Random.Range(0, 1000);
+        Plugin.Log.LogInfo("PEAK Twitch summon roll: 1-in-1000 Scoutmaster chance | roll=" + (rareRoll + 1) +
+            " | target_actor=" + targetActorId + ".");
+        if (rareRoll == 0)
+        {
+            Plugin.Log.LogInfo("PEAK rare summon triggered: Scoutmaster replaces the normal random item.");
+            return TrySpawnScoutmasterForRedemption(targetActorId, out message);
+        }
+
+        return TrySpawnRandomItem(targetActorId, out message);
+    }
+
+    private bool TrySpawnScoutmasterForRedemption(int targetActorId, out string message)
+    {
+        try
+        {
+            if (!TryResolveLocalTargetCharacter(targetActorId, out var targetCharacter, out var targetError))
+                return FailScoutmaster(targetError, out message);
+
+            var photonType = ResolveType("Photon.Pun.PhotonNetwork");
+            if (photonType == null)
+                return FailScoutmaster("PhotonNetwork type is not loaded.", out message);
+
+            var isMaster = ReadStaticBool(photonType, "IsMasterClient");
+            var methodName = isMaster ? "InstantiateRoomObject" : "Instantiate";
+            var instantiate = photonType.GetMethods(StaticFlags).FirstOrDefault(method =>
+            {
+                if (method.Name != methodName) return false;
+                var parameters = method.GetParameters();
+                return parameters.Length == 5 &&
+                    parameters[0].ParameterType == typeof(string) &&
+                    parameters[1].ParameterType == typeof(Vector3) &&
+                    parameters[2].ParameterType == typeof(Quaternion) &&
+                    parameters[3].ParameterType == typeof(byte) &&
+                    parameters[4].ParameterType == typeof(object[]);
+            });
+            if (instantiate == null)
+                return FailScoutmaster("PhotonNetwork." + methodName + " Scoutmaster spawn overload was not found.", out message);
+
+            var forward = Vector3.ProjectOnPlane(GetPlayerLookDirection(targetCharacter!), Vector3.up).normalized;
+            if (forward.sqrMagnitude < 0.001f)
+                return FailScoutmaster("The target player's facing direction is unavailable.", out message);
+
+            var centerProperty = targetCharacter!.GetType().GetProperty("Center", InstanceFlags);
+            if (!(centerProperty?.GetValue(targetCharacter) is Vector3 targetCenter))
+                return FailScoutmaster("The target player's live Character.Center position is unavailable.", out message);
+
+            var position = targetCenter + forward * 18f + Vector3.up * 2f;
+            var rotation = Quaternion.LookRotation(forward, Vector3.up);
+            var spawned = instantiate.Invoke(null, new object?[] {
+                "Character_Scoutmaster", position, rotation, (byte)0, null
+            }) as GameObject;
+            if (spawned == null)
+                return FailScoutmaster("PhotonNetwork." + methodName + " returned no Scoutmaster object.", out message);
+
+            var characterType = ResolveType("Character");
+            var spawnedCharacter = characterType != null
+                ? spawned.GetComponentInChildren(characterType, true) as Component
+                : null;
+            if (spawnedCharacter == null)
+            {
+                TryDestroyNetworkObject(spawned);
+                return FailScoutmaster("The spawned Scoutmaster prefab did not contain a Character component.", out message);
+            }
+
+            _pendingScoutmasterTargets.Add(new PendingScoutmasterTarget
+            {
+                SpawnedObject = spawned,
+                TargetCharacter = targetCharacter,
+                TargetActorId = targetActorId,
+                ExpiresAt = Time.unscaledTime + 8f
+            });
+
+            message = "Scoutmaster spawned for paired player actor " + targetActorId + "; assigning its target.";
+            Plugin.Log.LogInfo("PEAK Scoutmaster spawn confirmed: target_actor=" + targetActorId +
+                ", network_method=" + methodName + ", requested_position=" + position +
+                ", requested_rotation=" + rotation.eulerAngles + ".");
+            return true;
+        }
+        catch (Exception exception)
+        {
+            return FailScoutmaster(exception.GetBaseException().GetType().Name + ": " +
+                exception.GetBaseException().Message, out message);
+        }
+    }
+
+    /// <summary>Completes Scoutmaster target assignment after Unity has run the prefab's Start lifecycle.</summary>
+    public void ProcessPendingScoutmasterTargets()
+    {
+        for (var index = _pendingScoutmasterTargets.Count - 1; index >= 0; index--)
+        {
+            var pending = _pendingScoutmasterTargets[index];
+            if (pending.SpawnedObject == null || pending.TargetCharacter == null)
+            {
+                Plugin.Log.LogWarning("PEAK Scoutmaster target assignment cancelled because the spawned object or target player disappeared. target_actor=" + pending.TargetActorId + ".");
+                _pendingScoutmasterTargets.RemoveAt(index);
+                continue;
+            }
+
+            var scoutmasterType = ResolveType("Scoutmaster");
+            var scoutmaster = scoutmasterType != null
+                ? pending.SpawnedObject.GetComponentInChildren(scoutmasterType, true) as Component
+                : null;
+            if (scoutmaster != null)
+            {
+                var viewField = scoutmasterType!.GetField("view", InstanceFlags);
+                if (viewField?.GetValue(scoutmaster) != null)
+                {
+                    var setTarget = scoutmasterType.GetMethods(InstanceFlags).FirstOrDefault(method =>
+                    {
+                        if (method.Name != "SetCurrentTarget") return false;
+                        var parameters = method.GetParameters();
+                        return parameters.Length == 2 &&
+                            parameters[0].ParameterType.Name == "Character" &&
+                            parameters[1].ParameterType == typeof(float);
+                    });
+                    if (setTarget == null)
+                    {
+                        Plugin.Log.LogWarning("Spawned PEAK Scoutmaster has no SetCurrentTarget(Character, Single) method.");
+                        _pendingScoutmasterTargets.RemoveAt(index);
+                        continue;
+                    }
+
+                    setTarget.Invoke(scoutmaster, new object?[] { pending.TargetCharacter, 120f });
+                    Plugin.Log.LogInfo("PEAK rare Scoutmaster target assigned: target_actor=" + pending.TargetActorId + ", forced_seconds=120.");
+                    _pendingScoutmasterTargets.RemoveAt(index);
+                    continue;
+                }
+            }
+
+            if (Time.unscaledTime >= pending.ExpiresAt)
+            {
+                Plugin.Log.LogWarning("PEAK Scoutmaster spawned, but its target could not be assigned before timeout. target_actor=" + pending.TargetActorId + ".");
+                _pendingScoutmasterTargets.RemoveAt(index);
+            }
+        }
+    }
 
     /// <summary>
     /// Runs the vanilla Nap Berry consumption path on the local player. The real
@@ -481,17 +700,117 @@ internal sealed class PeakGameplayTestActions
         if (!(centerValue is Vector3 playerPosition))
             throw new InvalidOperationException("PEAK Character.Center did not return the target player's live body position.");
 
-        var playerForward = targetCharacter.transform.forward;
+        var playerForward = GetPlayerLookDirection(targetCharacter);
         if (playerForward.sqrMagnitude < 0.001f)
-            throw new InvalidOperationException("The target player's facing direction is unavailable.");
+            throw new InvalidOperationException("The target player's live look direction is unavailable.");
 
-        playerForward.Normalize();
+        playerForward = Vector3.ProjectOnPlane(playerForward, Vector3.up).normalized;
+        if (playerForward.sqrMagnitude < 0.001f)
+            throw new InvalidOperationException("The target player's horizontal look direction is unavailable.");
         var spawnPosition = playerPosition + playerForward * 1.75f + Vector3.up * 0.75f;
         Plugin.Log.LogInfo(
             $"PEAK spawn positioning: item={itemName}, target_actor={targetActorId}, " +
             $"character_root={targetCharacter.transform.position}, body_center={playerPosition}, " +
             $"forward={playerForward}, spawn_position={spawnPosition}.");
         return spawnPosition;
+    }
+
+    // Apply PEAK's own ground-item lifecycle after network instantiation. This
+    // enables gravity, makes the Rigidbody dynamic, restores colliders, and
+    // applies the game's normal ground-item scale instead of guessing at physics.
+    // PEAK's Character root transform is not the authoritative camera/look
+    // direction. CharacterData.lookDirection tracks the player's actual facing.
+    private static Vector3 GetPlayerLookDirection(Component targetCharacter)
+    {
+        var dataField = targetCharacter.GetType().GetField("data", InstanceFlags);
+        var dataProperty = targetCharacter.GetType().GetProperty("data", InstanceFlags);
+        var data = dataField?.GetValue(targetCharacter) ?? dataProperty?.GetValue(targetCharacter);
+        if (data == null)
+            throw new InvalidOperationException("The target player's CharacterData is unavailable.");
+
+        var dataType = data.GetType();
+        var directionField = dataType.GetField("lookDirection", InstanceFlags);
+        var directionProperty = dataType.GetProperty("lookDirection", InstanceFlags);
+        var value = directionField?.GetValue(data) ?? directionProperty?.GetValue(data);
+        if (!(value is Vector3 direction))
+            throw new InvalidOperationException("CharacterData.lookDirection was not available as a Vector3.");
+
+        return direction;
+    }
+
+    private static bool TrySetItemGroundState(GameObject spawned, string itemName, out string error)
+    {
+        error = "";
+        try
+        {
+            var itemType = ResolveType("Item");
+            var item = itemType != null ? spawned.GetComponentInChildren(itemType, true) as Component : null;
+            if (item == null)
+            {
+                error = "The spawned prefab hierarchy does not contain PEAK's Item component.";
+                return false;
+            }
+
+            var stateType = ResolveType("ItemState");
+            if (stateType == null || !stateType.IsEnum)
+            {
+                error = "PEAK ItemState enum could not be resolved.";
+                return false;
+            }
+
+            var groundState = Enum.Parse(stateType, "Ground", ignoreCase: false);
+            var setState = itemType!.GetMethods(InstanceFlags).FirstOrDefault(method =>
+            {
+                if (method.Name != "SetState") return false;
+                var parameters = method.GetParameters();
+                return parameters.Length == 2 &&
+                    parameters[0].ParameterType == stateType &&
+                    parameters[1].ParameterType.Name == "Character";
+            });
+            if (setState == null)
+            {
+                error = "PEAK Item.SetState(ItemState, Character) was not found.";
+                return false;
+            }
+
+            setState.Invoke(item, new object?[] { groundState, null });
+            var bodies = spawned.GetComponentsInChildren<Rigidbody>(true);
+            foreach (var body in bodies)
+            {
+                body.isKinematic = false;
+                body.useGravity = true;
+                body.detectCollisions = true;
+                body.WakeUp();
+            }
+            var colliders = spawned.GetComponentsInChildren<Collider>(true);
+            foreach (var collider in colliders) collider.enabled = true;
+            Plugin.Log.LogInfo("PEAK native Ground state applied: item=" + itemName +
+                ", item_component=" + item.GetType().FullName +
+                ", rigidbodies_activated=" + bodies.Length +
+                ", colliders_enabled=" + colliders.Length + ".");
+            if (bodies.Length == 0)
+                Plugin.Log.LogWarning("PEAK Ground state applied but no Rigidbody exists in the spawned prefab hierarchy: " + itemName + ".");
+            return true;
+        }
+        catch (Exception exception)
+        {
+            error = exception.GetBaseException().GetType().Name + ": " + exception.GetBaseException().Message;
+            return false;
+        }
+    }
+
+    private static Quaternion GetPlayerFacingRotation(Component targetCharacter, int targetActorId, string itemName)
+    {
+        var forward = Vector3.ProjectOnPlane(GetPlayerLookDirection(targetCharacter), Vector3.up);
+        if (forward.sqrMagnitude < 0.001f)
+            throw new InvalidOperationException("The target player's horizontal look direction is unavailable.");
+
+        forward.Normalize();
+        var rotation = Quaternion.LookRotation(forward, Vector3.up);
+        Plugin.Log.LogInfo(
+            $"PEAK spawn rotation: item={itemName}, target_actor={targetActorId}, " +
+            $"player_forward={forward}, spawn_euler={rotation.eulerAngles}.");
+        return rotation;
     }
 
     private static void TryDestroyNetworkObject(GameObject target)
@@ -519,6 +838,8 @@ internal sealed class PeakGameplayTestActions
 
     private static bool TrySpawnItem(string itemName, int targetActorId, out string message)
     {
+        if (IsHardExcludedName(itemName))
+            return FailSpawn("Passport and chess-related items are permanently excluded from summoning.", out message);
         try
         {
             if (!TryResolveLocalTargetCharacter(targetActorId, out var localCharacter, out var targetError))
@@ -536,13 +857,22 @@ internal sealed class PeakGameplayTestActions
             });
             if (instantiate == null) return FailSpawn("Expected PhotonNetwork.Instantiate overload was not found.", out message);
 
-            var transform = localCharacter.transform;
             var position = GetPlayerForwardSpawnPosition(localCharacter, targetActorId, itemName);
-            var spawned = instantiate.Invoke(null, new object?[] { "0_Items/" + itemName, position, Quaternion.identity, (byte)0, null }) as GameObject;
+            var rotation = GetPlayerFacingRotation(localCharacter, targetActorId, itemName);
+            var spawned = instantiate.Invoke(null, new object?[] { "0_Items/" + itemName, position, rotation, (byte)0, null }) as GameObject;
             if (spawned == null) return FailSpawn("PhotonNetwork.Instantiate returned no object for " + itemName + ".", out message);
-            Plugin.Log.LogInfo($"PEAK spawned object confirmed: item={itemName}, target_actor={targetActorId}, requested_position={position}, actual_position={spawned.transform.position}.");
+
+            if (!TrySetItemGroundState(spawned, itemName, out var groundStateError))
+            {
+                Plugin.Log.LogWarning("PEAK item spawned, but its native Ground state could not be applied: " + itemName + " | " + groundStateError);
+                LogRuntimePhysics(spawned, itemName);
+                message = "Spawned " + itemName + ", but PEAK Ground state could not be applied: " + groundStateError;
+                return false;
+            }
+
+            Plugin.Log.LogInfo($"PEAK spawned object confirmed: item={itemName}, target_actor={targetActorId}, requested_position={position}, requested_rotation={rotation.eulerAngles}, actual_position={spawned.transform.position}, actual_rotation={spawned.transform.rotation.eulerAngles}.");
             LogRuntimePhysics(spawned, itemName);
-            message = "Spawned item into the world: " + itemName + ".";
+            message = "Spawned item into the world: " + itemName + " (PEAK Ground state, player-facing rotation).";
             Plugin.Log.LogInfo(message);
             return true;
         }
