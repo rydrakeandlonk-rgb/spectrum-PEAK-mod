@@ -453,7 +453,11 @@ internal sealed class PeakGameplayTestActions
             if (forward.sqrMagnitude < 0.001f)
                 return FailScoutmaster("The target player's facing direction is unavailable.", out message);
 
-            var position = targetCharacter!.transform.position + forward * 18f + Vector3.up * 2f;
+            var centerProperty = targetCharacter!.GetType().GetProperty("Center", InstanceFlags);
+            if (!(centerProperty?.GetValue(targetCharacter) is Vector3 targetCenter))
+                return FailScoutmaster("The target player's live Character.Center position is unavailable.", out message);
+
+            var position = targetCenter + forward * 18f + Vector3.up * 2f;
             var rotation = Quaternion.LookRotation(forward, Vector3.up);
             var spawned = instantiate.Invoke(null, new object?[] {
                 "Character_Scoutmaster", position, rotation, (byte)0, null
