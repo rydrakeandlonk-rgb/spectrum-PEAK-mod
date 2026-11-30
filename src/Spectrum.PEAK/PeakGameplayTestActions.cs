@@ -349,11 +349,17 @@ internal sealed class PeakGameplayTestActions
             var itemType = ResolveType("Item");
             var itemComponent = itemType != null ? spawnedObject.GetComponent(itemType) as Component : null;
             if (itemComponent == null)
+            {
+                TryDestroyNetworkObject(spawnedObject);
                 return FailSleep("The spawned Nap Berry does not contain the vanilla Item component.", out message);
+            }
 
             var holderProperty = itemType!.GetProperty("holderCharacter", InstanceFlags);
             if (holderProperty?.CanWrite != true)
+            {
+                TryDestroyNetworkObject(spawnedObject);
                 return FailSleep("The vanilla Item.holderCharacter property was not found.", out message);
+            }
             holderProperty.SetValue(itemComponent, localCharacter);
 
             var consumeMethod = itemType.GetMethods(InstanceFlags).FirstOrDefault(method =>
@@ -363,11 +369,17 @@ internal sealed class PeakGameplayTestActions
                 return parameters.Length == 1 && parameters[0].ParameterType == typeof(bool);
             });
             if (consumeMethod == null)
+            {
+                TryDestroyNetworkObject(spawnedObject);
                 return FailSleep("The vanilla Item.ConsumeDelayed(Boolean) method was not found.", out message);
+            }
 
             var routine = consumeMethod.Invoke(itemComponent, new object?[] { false }) as IEnumerator;
             if (routine == null)
+            {
+                TryDestroyNetworkObject(spawnedObject);
                 return FailSleep("The vanilla Nap Berry consumption routine could not be created.", out message);
+            }
 
             ((MonoBehaviour)itemComponent).StartCoroutine(routine);
             message = "Triggered vanilla Nap Berry consumption for the local player.";
