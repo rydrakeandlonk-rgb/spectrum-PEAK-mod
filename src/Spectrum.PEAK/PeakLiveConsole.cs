@@ -10,7 +10,7 @@ internal sealed class PeakLiveConsole : MonoBehaviour
 {
     private SpectrumLog? _log;
     private PluginSettings? _settings;
-    private readonly PeakGameplayTestActions _gameplayTests = new PeakGameplayTestActions();
+    private PeakGameplayTestActions _gameplayTests = null!;
     private bool _visible;
     private bool _autoScroll = true;
     private bool _catalogueReady;
@@ -22,14 +22,15 @@ internal sealed class PeakLiveConsole : MonoBehaviour
     private GUIStyle? _normalStyle;
     private GUIStyle? _warningStyle;
     private GUIStyle? _errorStyle;
-    private string _actionStatus = "Ready. Manual item tests are host-only and do not require Twitch.";
+    private string _actionStatus = "Ready. Local tests are host-only and do not require Twitch.";
     private string _itemSearch = "";
     private const int WindowId = 731905;
 
-    public void Initialize(SpectrumLog log, PluginSettings settings)
+    public void Initialize(SpectrumLog log, PluginSettings settings, PeakGameplayTestActions gameplayTests)
     {
         _log = log;
         _settings = settings;
+        _gameplayTests = gameplayTests;
     }
 
     /// <summary>Called from the Unity main thread until the ItemDatabase is ready.</summary>
@@ -79,6 +80,8 @@ internal sealed class PeakLiveConsole : MonoBehaviour
         GUILayout.Space(5f);
         GUILayout.Label("ITEM MANAGER");
         GUILayout.BeginHorizontal();
+        if (GUILayout.Button("Test Item Spawn", GUILayout.Width(135f)))
+            _gameplayTests.TrySpawnRandomItem(out _actionStatus);
         if (GUILayout.Button("Refresh + export catalogue", GUILayout.Width(190f)))
         {
             _catalogueReady = _gameplayTests.RefreshItemCatalogue();
