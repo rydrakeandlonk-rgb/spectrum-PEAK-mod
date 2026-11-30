@@ -1,3 +1,9 @@
+## 0.10.0
+- Restore the in-game random eligible item test button in the F10 Item Manager.
+- Spawn random and manually selected test items directly above the local player so they fall onto or around the player.
+- Add a vanilla Nap Berry consumption test that applies the real prefab's OnConsumed actions to the local player.
+- Add authenticated dashboard command handling for random item, two-minute Scoutmaster, and Nap Berry sleep tests; commands execute on Unity's main thread and return acknowledgements.
+
 ## 0.9.0
 - Generate a complete per-item PEAK catalogue report when ItemDatabase becomes available, including database key, item ID, spawn validity, Resources prefab status, tag/category members, component list, and spawn/lifecycle method signatures.
 - Export the report to `BepInEx/plugins/SpectrumPEAKMod/Logs/item-catalogue.txt` and mirror per-item inspection results into the dedicated mod log.
