@@ -26,6 +26,7 @@ public sealed class Plugin : BaseUnityPlugin
 
     private PeakConnectionClient? _connection;
     private PeakSessionObserver? _sessionObserver;
+    private PeakPairingMenu? _pairingMenu;
     private float _nextSessionPoll;
 
     private void Awake()
@@ -44,6 +45,8 @@ public sealed class Plugin : BaseUnityPlugin
             Settings.BroadcasterUserId,
             SessionState);
         _connection.Start();
+        _pairingMenu = gameObject.AddComponent<PeakPairingMenu>();
+        _pairingMenu.Initialize(_connection);
     }
 
     private void Update()
