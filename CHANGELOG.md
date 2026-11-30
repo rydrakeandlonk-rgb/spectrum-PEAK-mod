@@ -1,3 +1,9 @@
+## 0.11.0
+- Add Scout's Honor and Warp Basketball (Warpsketball) to the default random-spawn exclusions.
+- Apply default-exclusion updates to existing installations through a separate versioned migration without resetting user-managed block settings.
+- Extend item catalogue reports with prefab Rigidbody configuration and physics/lifecycle method signatures.
+- Log the runtime Rigidbody state of each manually spawned test item to help diagnose items that remain suspended.
+
 ## 0.10.0
 - Restore the in-game random eligible item test button in the F10 Item Manager.
 - Spawn random and manually selected test items directly above the local player so they fall onto or around the player.
