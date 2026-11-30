@@ -53,7 +53,6 @@ jobs:
           (cd artifacts/package && zip -r "../releases/SpectrumPEAKMod-${VERSION}.zip" "Spectrum PEAK Mod v${VERSION}")
 
           echo "MOD_VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "PACKAGE_DIR=$PACKAGE_DIR" >> "$GITHUB_ENV"
           echo "PACKAGE_ZIP=artifacts/releases/SpectrumPEAKMod-${VERSION}.zip" >> "$GITHUB_ENV"
 
           echo "Prepared package contents:"
@@ -65,7 +64,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Spectrum PEAK Mod v${{ env.MOD_VERSION }}
-          path: ${{ env.PACKAGE_DIR }}/
+          path: artifacts/package/
           if-no-files-found: error
           retention-days: 30
 
