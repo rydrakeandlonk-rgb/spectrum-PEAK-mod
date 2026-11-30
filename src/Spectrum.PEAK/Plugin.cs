@@ -17,7 +17,7 @@ public sealed class Plugin : BaseUnityPlugin
 {
     public const string PluginGuid = "rydrake.spectrum.peak";
     public const string PluginName = "Spectrum PEAK";
-    public const string PluginVersion = "0.11.0";
+    public const string PluginVersion = "0.12.0";
 
     internal static SpectrumLog Log { get; private set; } = null!;
     internal static PluginSettings Settings { get; private set; } = null!;
@@ -81,13 +81,13 @@ public sealed class Plugin : BaseUnityPlugin
             switch (command.Name)
             {
                 case "peak.test.random_item":
-                    success = _gameplayTests.TrySpawnRandomItem(out result);
+                    success = _gameplayTests.TrySpawnRandomItem(command.TargetActorId, out result);
                     break;
                 case "peak.test.scoutmaster":
-                    success = _gameplayTests.TryCallScoutmasterForTwoMinutes(out result);
+                    success = _gameplayTests.TryCallScoutmasterForTwoMinutes(command.TargetActorId, out result);
                     break;
                 case "peak.test.sleep":
-                    success = _gameplayTests.TryApplyNapBerrySleep(out result);
+                    success = _gameplayTests.TryApplyNapBerrySleep(command.TargetActorId, out result);
                     break;
                 default:
                     success = false;
